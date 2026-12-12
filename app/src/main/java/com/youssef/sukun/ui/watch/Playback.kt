@@ -1,0 +1,98 @@
+package com.youssef.sukun.ui.watch
+
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The one player of the app, held outside every screen. Navigation only attaches and
+ * detaches its surface; the media and the position stay here, so leaving a screen can
+ * never take the episode down with it.
+ */
+object Playback {
+
+    private var engine: ExoPlayer? = null
+
+    val player: ExoPlayer?
+        get() = engine
+
+    private val _open = MutableStateFlow(false)
+    val open: StateFlow<Boolean> = _open
+    private val _title = MutableStateFlow("")
+    val title: StateFlow<String> = _title
+    private val _playing = MutableStateFlow(false)
+    val playing: StateFlow<Boolean> = _playing
+    private val _position = MutableStateFlow(0L)
+    val position: StateFlow<Long> = _position
+    private val _duration = MutableStateFlow(0L)
+    val duration: StateFlow<Long> = _duration
+    private val _buffering = MutableStateFlow(false)
+    val buffering: StateFlow<Boolean> = _buffering
+    private val _failed = MutableStateFlow(false)
+    val failed: StateFlow<Boolean> = _failed
+
+    fun prepare(context: Context) {
+        if (engine != null) return
+        val created = ExoPlayer.Builder(context.applicationContext).build()
+        created.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                _playing.value = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                _buffering.value = playbackState == Player.STATE_BUFFERING
+                _duration.value = created.duration.coerceAtLeast(0L)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                _failed.value = true
+            }
+        })
+        engine = created
+    }
+
+    /** Hands a resolved MP4 to the player. No header is needed on the file itself. */
+    fun play(mp4: String, name: String) {
+        val current = engine ?: return
+        _failed.value = false
+        _title.value = name
+        current.setMediaItem(MediaItem.fromUri(mp4))
+        current.prepare()
+        current.playWhenReady = true
+        _open.value = true
+    }
+
+    fun close() {
+        val current = engine ?: return
+        current.pause()
+        current.clearMediaItems()
+        _open.value = false
+        _playing.value = false
+        _position.value = 0L
+        _duration.value = 0L
+        _failed.value = false
+    }
+
+    fun toggle() {
+        val current = engine ?: return
+        if (current.isPlaying) current.pause() else current.play()
+    }
+
+    fun seekTo(fraction: Float) {
+        val current = engine ?: return
+        val total = current.duration
+        if (total > 0) current.seekTo((total * fraction.coerceIn(0f, 1f)).toLong())
+    }
+
+    fun tick() {
+        val current = engine ?: return
+        if (!_open.value) return
+        _position.value = current.currentPosition.coerceAtLeast(0L)
+        _duration.value = current.duration.coerceAtLeast(0L)
+        _playing.value = current.isPlaying
+    }
+}

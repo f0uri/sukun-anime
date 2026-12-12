@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Splash background matches the app background (Naghma light). -->
+    <color name="splash_background">#F2F2F7</color>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Splash background matches the app background (Naghma dark). -->
+    <color name="splash_background">#000000</color>
+</resources>
