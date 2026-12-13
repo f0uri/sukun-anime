@@ -102,7 +102,11 @@ object Sources {
         // to first byte, anime4up 12 of 20 at ~8.1 s because most of its mirrors are dead
         // ends. witanime stays first because it finds the show and its rows; it does not
         // stream (its mirrors are embed players and one one-shot link).
-        listOf(WitanimeSource, SnoanimeSource, Anime4upSource, ShahiidSource)
+        // witanime is gone by his decision ("حدف انت witanime"). Its lists were the best but
+        // its player mounts only behind a click and then opens an embed we cannot play, so a
+        // list from there led every tap into a no-player page. With the list and the stream
+        // coming from the same sources, that mismatch cannot happen at all.
+        listOf(SnoanimeSource, Anime4upSource, ShahiidSource)
 
     private var films: StreamSource? = null
 
