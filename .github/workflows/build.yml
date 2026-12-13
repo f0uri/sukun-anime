@@ -109,6 +109,16 @@ jobs:
         id: version
         run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
 
+      - name: Refuse to overwrite a published tag
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.version }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "::error::v${{ steps.version.outputs.version }} is already published. Bump the version; never re-upload an asset under an existing tag."
+            exit 1
+          fi
+
       - name: Publish OTA release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2

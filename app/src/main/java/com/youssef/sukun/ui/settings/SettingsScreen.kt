@@ -345,9 +345,17 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 20.dp)
         )
 
-        // Version line under Settings
+        // Version line under Settings: the name and the build number, so a fault report can
+        // say which build it came from instead of which one it was supposed to be.
+        val buildName = runCatching { com.youssef.sukun.BuildConfig.VERSION_NAME }.getOrNull()
+            ?: currentVersion
+        val buildCode = runCatching { com.youssef.sukun.BuildConfig.VERSION_CODE.toString() }
+            .getOrNull().orEmpty()
         Text(
-            text = stringResource(R.string.version_line, currentVersion),
+            text = stringResource(
+                R.string.version_line,
+                if (buildCode.isEmpty()) buildName else "$buildName ($buildCode)"
+            ),
             fontSize = 12.sp,
             color = colors.mute,
             fontFamily = IosFonts,
