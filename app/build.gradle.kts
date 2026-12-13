@@ -75,8 +75,10 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 fails validation on this build ("a type variable is not in scope"), so the
+            // first shipping builds are unshrunk on purpose; the rule is tracked separately.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
