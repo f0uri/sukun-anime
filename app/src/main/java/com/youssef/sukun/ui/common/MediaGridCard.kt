@@ -64,7 +64,7 @@ fun MediaGridCard(
                 .background(colors.fill)
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(context).data(poster).crossfade(true).build(),
+                model = ImageRequest.Builder(context).data(poster).build(),
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
