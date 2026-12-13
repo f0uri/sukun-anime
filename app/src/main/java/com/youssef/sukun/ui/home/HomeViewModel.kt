@@ -284,17 +284,12 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
      */
     fun openLatestEpisode(entry: com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) {
         viewModelScope.launch {
-            val found = repository.searchNetwork(entry.title)
-                .getOrNull()
-                .orEmpty()
-                .filter { it.titleRomaji.isNotBlank() || !it.titleEnglish.isNullOrBlank() }
-                .sortedWith(
-                    compareBy(
-                        { SearchRank.tier(it.format) },
-                        { -(it.episodes ?: 0) }
-                    )
-                )
-            found.firstOrNull()?.let { _openAnimeId.value = it.id }
+            val candidates = repository.searchNetwork(entry.title).getOrNull().orEmpty()
+            // A music video is never the show, and the entry whose count is closest to what the
+            // source carries is the one that belongs to that row.
+            com.youssef.sukun.data.model.Identity.pick(candidates)?.let {
+                _openAnimeId.value = it.id
+            }
         }
     }
 
