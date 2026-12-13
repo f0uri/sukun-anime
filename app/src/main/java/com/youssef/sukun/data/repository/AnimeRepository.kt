@@ -272,7 +272,13 @@ class AnimeRepository(
         return animeDao.getTodaysEpisodes(startOfDay, endOfDay)
     }
 
-    fun getUpcomingEpisodes(limit: Int = 10): Flow<List<AnimeEntity>> = animeDao.getUpcoming(System.currentTimeMillis(), limit)
+    /**
+     * Airing episodes only, and never a title that has not been released: an announced
+     * show has nothing to play, so it does not belong in any list.
+     */
+    fun getUpcomingEpisodes(limit: Int = 10): Flow<List<AnimeEntity>> =
+        animeDao.getUpcoming(System.currentTimeMillis(), limit)
+            .map { list -> list.filter { it.status != "NOT_YET_RELEASED" } }
 
     fun getLatestNotifications(limit: Int = 10): Flow<List<NotificationEntity>> = notificationDao.getAll().map { it.take(limit) }
 

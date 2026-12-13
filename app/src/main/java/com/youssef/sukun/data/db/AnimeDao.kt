@@ -29,10 +29,10 @@ interface AnimeDao {
     @Query("SELECT * FROM anime WHERE id IN (:ids)")
     fun getByIds(ids: List<Int>): Flow<List<AnimeEntity>>
 
-    @Query("SELECT * FROM anime ORDER BY titleRomaji ASC")
+    @Query("SELECT * FROM anime WHERE (status IS NULL OR status != 'NOT_YET_RELEASED') ORDER BY titleRomaji ASC")
     fun getAll(): Flow<List<AnimeEntity>>
 
-    @Query("SELECT * FROM anime WHERE titleRomaji LIKE '%' || :query || '%' OR titleEnglish LIKE '%' || :query || '%' OR titleNative LIKE '%' || :query || '%' ORDER BY titleRomaji ASC")
+    @Query("SELECT * FROM anime WHERE (status IS NULL OR status != 'NOT_YET_RELEASED') AND (titleRomaji LIKE '%' || :query || '%' OR titleEnglish LIKE '%' || :query || '%' OR titleNative LIKE '%' || :query || '%') ORDER BY titleRomaji ASC")
     fun search(query: String): Flow<List<AnimeEntity>>
 
     @Query("SELECT * FROM anime WHERE nextAiringAt IS NOT NULL AND nextAiringAt > :now ORDER BY nextAiringAt ASC LIMIT :limit")
