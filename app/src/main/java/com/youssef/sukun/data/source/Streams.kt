@@ -131,43 +131,128 @@ object Streams {
     }
 
     /**
-     * The best match for any name we hold for a show.
+     * A show's identity: its name with the site's decorations gone, and its season.
      *
-     * Titles differ by punctuation and by the site's decorations, not by words, so a match
-     * is scored: the same name beats a name that starts with it, which beats a name that
-     * merely contains it. The old rule took the shortest matching title, which handed back
-     * a one-episode special for a show the person meant to watch in full.
+     * Two seasons of one show are two different runs, so the season is not a decoration:
+     * it is read out of the title and kept, and it is compared.
+     */
+    internal data class Identity(val base: String, val season: Int)
+
+    /**
+     * The best match for any name we hold for a show, and only when the identity is sure.
+     *
+     * The loose rule this replaces ("starts with", "contains", shortest title wins) is what
+     * put one anime's episodes under another: a season-1 screen matched the season-3 entry
+     * because "Bleach" is a prefix of "Bleach الموسم 3", and the rows then came from that
+     * entry's own list. A candidate now matches only when the base names are the same and
+     * the seasons are the same. When nothing is certain this returns null, and the caller
+     * shows the count's rows instead: fewer episodes rather than another show's.
      */
     internal fun pick(catalogue: List<SourceShow>, titles: List<String>): SourceShow? {
-        val wanted = titles.map { normalise(it) }.filter { it.isNotEmpty() }
+        val wanted = titles.map { identity(it) }.filter { it.base.isNotEmpty() }
         if (wanted.isEmpty()) return null
         var best: SourceShow? = null
-        var bestScore = 0
-        var bestLength = Int.MAX_VALUE
+        var bestExtra = Int.MAX_VALUE
         for (candidate in catalogue) {
-            val name = normalise(candidate.title)
-            if (name.isEmpty()) continue
-            var score = 0
-            for (other in wanted) {
-                val here = when {
-                    name == other -> 4
-                    name.startsWith(other) || other.startsWith(name) -> 3
-                    name.contains(other) || other.contains(name) -> 2
-                    else -> 0
+            val here = identity(candidate.title)
+            if (here.base.isEmpty()) continue
+            for (want in wanted) {
+                if (here.season != want.season) continue
+                val extra = extraWords(here.base, want.base)
+                if (extra < 0) continue
+                if (extra < bestExtra) {
+                    best = candidate
+                    bestExtra = extra
                 }
-                if (here > score) score = here
-            }
-            if (score <= 0) continue
-            // A better name wins; at the same quality the shorter title is the show itself
-            // rather than a season or a special of it.
-            if (score > bestScore || (score == bestScore && candidate.title.length < bestLength)) {
-                best = candidate
-                bestScore = score
-                bestLength = candidate.title.length
             }
         }
         return best
     }
+
+    /**
+     * How many words the longer of the two names adds, or -1 when they are not the same
+     * name.
+     *
+     * The shorter name has to appear inside the longer one word for word, in order, and
+     * every added word has to be Arabic: an Arabic name beside the Latin one is how these
+     * sites write a title, while an added Latin word means a different show, a sequel or a
+     * part of one.
+     */
+    private fun extraWords(one: String, other: String): Int {
+        val a = one.split(' ').filter { it.isNotEmpty() }
+        val b = other.split(' ').filter { it.isNotEmpty() }
+        if (a.isEmpty() || b.isEmpty()) return -1
+        val longer = if (a.size >= b.size) a else b
+        val shorter = if (a.size >= b.size) b else a
+        var start = -1
+        for (index in 0..(longer.size - shorter.size)) {
+            if (longer.subList(index, index + shorter.size) == shorter) {
+                start = index
+                break
+            }
+        }
+        if (start < 0) return -1
+        val added = longer.filterIndexed { index, _ ->
+            index < start || index >= start + shorter.size
+        }
+        if (added.isEmpty()) return 0
+        val arabic = added.all { word -> word.all { it in '\u0600'..'\u06FF' } }
+        return if (arabic) added.size else -1
+    }
+
+    /** The season a title names, or 0 when it names none. An explicit first season is 0. */
+    private fun seasonOf(text: String): Int {
+        var season = 0
+        for (match in Regex("""(?:الموسم|الجزء|part|season)\s*([^\s]+)""").findAll(text)) {
+            val token = match.groupValues[1]
+            val value = SEASON_WORDS[token] ?: LATIN_ORDINALS[token] ?: token.toIntOrNull() ?: 0
+            if (value > season) season = value
+        }
+        for (match in Regex("""\b(\d+)(?:st|nd|rd|th)\s+season\b""").findAll(text)) {
+            val value = match.groupValues[1].toIntOrNull() ?: 0
+            if (value > season) season = value
+        }
+        for ((word, value) in LATIN_ORDINALS) {
+            if (value > season && Regex("""\b$word\s+season\b""").containsMatchIn(text)) {
+                season = value
+            }
+        }
+        return if (season == 1) 0 else season
+    }
+
+    /** A title reduced to what identifies the show: its name words and its season. */
+    internal fun identity(raw: String): Identity {
+        var text = raw.lowercase()
+            .replace("انمي", " ").replace("أنمي", " ")
+            .replace("جميع حلقات", " ")
+            .replace(Regex("""الحلقة\s*\d+"""), " ")
+            .replace(Regex("""حلقة\s*\d+"""), " ")
+            .replace("والاخيرة", " ").replace("والأخيرة", " ")
+            .replace("الاخيرة", " ").replace("الأخيرة", " ")
+            .replace("مترجمة", " ").replace("مترجم", " ")
+            .replace("مدبلجة", " ").replace("مدبلج", " ")
+            .replace("اون لاين", " ").replace("أون لاين", " ").replace("اونلاين", " ")
+        val season = seasonOf(text)
+        text = text
+            .replace(Regex("""(?:الموسم|الجزء|part|season)\s*[^\s]+"""), " ")
+            .replace(Regex("""\b\d+(?:st|nd|rd|th)\s+season\b"""), " ")
+            .replace(Regex("""\b(first|second|third|fourth|fifth|sixth)\s+season\b"""), " ")
+        val base = normalise(text)
+        return Identity(base, season)
+    }
+
+    private val SEASON_WORDS = mapOf(
+        "الاول" to 1, "الأول" to 1, "الحادي" to 1,
+        "الثاني" to 2, "الثانيه" to 2, "الثانية" to 2,
+        "الثالث" to 3, "الثالثه" to 3, "الثالثة" to 3,
+        "الرابع" to 4, "الرابعه" to 4, "الرابعة" to 4,
+        "الخامس" to 5, "الخامسه" to 5, "الخامسة" to 5,
+        "السادس" to 6, "السابع" to 7, "الثامن" to 8, "التاسع" to 9, "العاشر" to 10
+    )
+
+    private val LATIN_ORDINALS = mapOf(
+        "first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6
+    )
 
     private fun normalise(value: String): String =
         value.lowercase()
