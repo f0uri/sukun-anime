@@ -281,7 +281,10 @@ data class RelatedAnime(
     val id: Int,
     val relationType: String,
     val title: String,
-    val coverUrl: String?
+    val coverUrl: String?,
+    /** What the entry is, and when it ran: the season row decides on these, never on titles. */
+    val format: String? = null,
+    val seasonYear: Int? = null
 )
 
 data class SimilarAnime(

@@ -252,7 +252,7 @@ class AniListApiClient(private val client: OkHttpClient) {
                 relations {
                     edges {
                         relationType
-                        node { id title { romaji english } coverImage { large } }
+                        node { id title { romaji english } coverImage { large } format seasonYear }
                     }
                 }
                 recommendations(perPage: 10, sort: RATING_DESC) {
@@ -357,7 +357,13 @@ class AniListApiClient(private val client: OkHttpClient) {
                 }.filter { it.name.isNotEmpty() }
             val relations = (media.relations?.edges ?: emptyList())
                 .filterNotNull()
-                .filter { it.relationType == "PREQUEL" || it.relationType == "SEQUEL" }
+                // A parent is a part of the same run too, and it is what makes a "season 0"
+                // join the row instead of standing alone.
+                .filter {
+                    it.relationType == "PREQUEL" ||
+                        it.relationType == "SEQUEL" ||
+                        it.relationType == "PARENT"
+                }
                 .mapNotNull { edge ->
                     val node = edge.node ?: return@mapNotNull null
                     val title = node.title
@@ -368,7 +374,9 @@ class AniListApiClient(private val client: OkHttpClient) {
                             ?: title?.romaji
                             ?: title?.native
                             ?: "",
-                        coverUrl = node.coverImage?.large
+                        coverUrl = node.coverImage?.large,
+                        format = node.format,
+                        seasonYear = node.seasonYear
                     )
                 }
             val similar = (media.recommendations?.nodes ?: emptyList())
