@@ -71,23 +71,44 @@ fun BrowseScreen(
     var openShow by remember { mutableStateOf<Pair<StreamSource, SourceShow>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableStateOf(0) }
 
-    LaunchedEffect(section) {
+    LaunchedEffect(section, retry) {
         loading = true
         message = null
         openShow = null
+        episodes = emptyList()
         val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
+        var failed = false
         val wanted = if (section == 0) Sources.animeSources else Sources.filmSources
-        for (source in wanted) {
-            if (source.browserOnly) continue
-            runCatching { source.catalogue() }.getOrDefault(emptyList())
+        try {
+            for (source in wanted) {
+                if (source.browserOnly) continue
+                // Every source call is bounded and cannot throw past this point, so the
+                // loading state always resolves, whatever the site answers.
+                val shows = runCatching {
+                    kotlinx.coroutines.withTimeout(20000L) { source.catalogue() }
+                }.getOrNull()
+                if (shows == null) {
+                    failed = true
+                    continue
+                }
                 // A title with no released episode yet is not shown at all.
-                .filter { it.episodes > 0 }
-                .forEach { loaded.add(source to it) }
+                shows.filter { it.episodes > 0 }.forEach { loaded.add(source to it) }
+            }
+            entries = com.youssef.sukun.data.source.Catalogue.merge(loaded)
+        } catch (t: Throwable) {
+            entries = emptyList()
+            failed = true
+        } finally {
+            loading = false
+            message = when {
+                loaded.isNotEmpty() -> null
+                failed && section == 1 -> "تعذر تحميل الأفلام"
+                failed -> "تعذر تحميل الأنمي"
+                else -> "لا يوجد شيء هنا"
+            }
         }
-        entries = com.youssef.sukun.data.source.Catalogue.merge(loaded)
-        loading = false
-        if (loaded.isEmpty()) message = "لا يوجد شيء هنا"
     }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
@@ -281,7 +302,23 @@ fun BrowseScreen(
                     .background(colors.card)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Text(text = notice, color = colors.ink, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = notice, color = colors.ink, fontSize = 13.sp)
+                    if (notice.startsWith("تعذر")) {
+                        Text(
+                            text = "إعادة المحاولة",
+                            color = colors.acc,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { retry += 1 }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
         }
     }

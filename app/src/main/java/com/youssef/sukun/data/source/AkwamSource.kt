@@ -31,7 +31,7 @@ class AkwamSource(private val context: Context) : StreamSource {
 
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
         val document = page(show.id) ?: return@withContext emptyList()
-        val episodeLinks = document.select("a[href*=/episode/]")
+        val episodeLinks = document.select("a[href*='/episode/']")
             .map { it.absUrl("href") }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -42,7 +42,7 @@ class AkwamSource(private val context: Context) : StreamSource {
                 SourceEpisode(number = number, title = "الحلقة $number", key = link)
             }.sortedBy { it.number }
         }
-        val watch = document.select("a[href*=/watch/]").firstOrNull()?.absUrl("href")
+        val watch = document.select("a[href*='/watch/']").firstOrNull()?.absUrl("href")
             ?: return@withContext emptyList()
         listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
     }
@@ -69,7 +69,7 @@ class AkwamSource(private val context: Context) : StreamSource {
 
     private fun section(path: String, marker: String): List<SourceShow> {
         val document = page("$BASE$path") ?: return emptyList()
-        return document.select("a[href*=$marker]")
+        return document.select("a[href*='$marker']")
             .mapNotNull { anchor ->
                 val href = anchor.absUrl("href")
                 if (href.isEmpty()) return@mapNotNull null
