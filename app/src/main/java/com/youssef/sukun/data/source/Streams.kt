@@ -241,7 +241,7 @@ object Streams {
      */
     internal fun baseOf(title: String): String {
         val formatTail = Regex(
-            """\s*(the\s+movie|movie|film|pilot\s+movie|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
+            """\s*(pilot\s+movie|the\s+movie|movie|film|pilot|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
             RegexOption.IGNORE_CASE
         )
         fun strip(text: String): String {
