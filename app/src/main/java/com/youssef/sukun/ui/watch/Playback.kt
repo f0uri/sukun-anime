@@ -51,6 +51,8 @@ object Playback {
     /** The height the player actually decodes. The only quality worth showing. */
     private val _videoHeight = MutableStateFlow(0)
     val videoHeight: StateFlow<Int> = _videoHeight
+    private val _videoWidth = MutableStateFlow(0)
+    val videoWidth: StateFlow<Int> = _videoWidth
 
     fun prepare(context: Context) {
         if (engine != null) return
@@ -77,6 +79,7 @@ object Playback {
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 _videoHeight.value = videoSize.height
+                _videoWidth.value = videoSize.width
                 // The evidence a black frame needs: the track was read, at this size.
                 com.youssef.sukun.data.net.NetLog.note(
                     "player: video " + videoSize.width + "x" + videoSize.height
@@ -117,6 +120,19 @@ object Playback {
     val showTitle: StateFlow<String> = _showTitle
     private val _episodeNumber = MutableStateFlow(0)
     val episodeNumber: StateFlow<Int> = _episodeNumber
+
+    /**
+     * Hands the picture to a plain TextureView. No PlayerView in between: it owns its own
+     * surface, its own aspect logic and its own lifecycle, and every one of those is a
+     * place a frame can go missing. The view that draws is the view the engine writes to.
+     */
+    fun attachSurface(view: android.view.TextureView) {
+        engine?.setVideoTextureView(view)
+    }
+
+    fun detachSurface() {
+        engine?.setVideoTextureView(null)
+    }
 
     fun rememberEpisode(showTitle: String, episodeNumber: Int) {
         _showTitle.value = showTitle
