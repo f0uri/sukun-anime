@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The sharedpref name below does not exist: the app writes its settings to a file with a
+  different name, so this exclude matches nothing and does nothing. The behaviour is left
+  as it is on purpose for now, because correcting the name would stop a returning user's
+  settings from restoring on a new phone. Do not read this rule as protection.
+-->
 <full-backup-content>
     <exclude domain="database" path="anime_radar.db" />
     <exclude domain="sharedpref" path="anime_radar_prefs.xml" />
