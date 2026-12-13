@@ -94,11 +94,18 @@ fun HomeScreen(
     val isFiltering by viewModel.isFiltering.collectAsState()
     val latestEpisodes by viewModel.latestEpisodes.collectAsState()
     val latestPlay by viewModel.latestPlay.collectAsState()
+    val openAnimeId by viewModel.openAnimeId.collectAsState()
     var showFilterSheet by remember { mutableStateOf(false) }
 
     val colors = naghmaColors()
     val isSearchMode = searchQuery.isNotBlank()
 
+    LaunchedEffect(openAnimeId) {
+        openAnimeId?.let {
+            onAnimeClick(it)
+            viewModel.clearOpenAnime()
+        }
+    }
     LaunchedEffect(latestPlay) {
         latestPlay?.let {
             onPlayStream(it)
@@ -350,23 +357,18 @@ fun HomeScreen(
             error != null && gridItems.isEmpty() -> ErrorBlock(
                 onRetry = { viewModel.refresh() }
             )
-            else -> Column(modifier = Modifier.weight(1f)) {
-                // Newest first: the latest episodes and the latest films lead the screen.
-                if (!isSearchMode) {
-                    LatestEpisodesRail(
-                        episodes = latestEpisodes,
-                        onPlay = { viewModel.playLatestEpisode(it) }
-                    )
-                }
-                AnimeGrid(
-                    items = gridItems,
-                    followedIds = followedIds,
-                    onToggleFollow = { viewModel.toggleFollow(it) },
-                    onAnimeClick = onAnimeClick,
-                    onLoadMore = { viewModel.loadMoreGrid() },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            else -> AnimeGrid(
+                items = gridItems,
+                followedIds = followedIds,
+                onToggleFollow = { viewModel.toggleFollow(it) },
+                onAnimeClick = onAnimeClick,
+                onLoadMore = { viewModel.loadMoreGrid() },
+                // The newest episodes lead the same grid, in the same shape, not in a strip
+                // of their own.
+                latestEpisodes = if (isSearchMode) emptyList() else latestEpisodes,
+                onLatestClick = { viewModel.openLatestEpisode(it) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 
@@ -392,6 +394,8 @@ private fun AnimeGrid(
     onToggleFollow: (AnimeEntity) -> Unit,
     onAnimeClick: (Int) -> Unit,
     onLoadMore: (() -> Unit)?,
+    latestEpisodes: List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode> = emptyList(),
+    onLatestClick: (com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyGridState()
@@ -416,6 +420,32 @@ private fun AnimeGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (latestEpisodes.isNotEmpty()) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = "أحدث الحلقات",
+                    color = naghmaColors().ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                )
+            }
+            items(latestEpisodes, key = { "latest-" + it.postId }) { episode ->
+                LatestEpisodeCard(
+                    episode = episode,
+                    onClick = { onLatestClick(episode) }
+                )
+            }
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = "تصفح الأنمي",
+                    color = naghmaColors().ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp)
+                )
+            }
+        }
         items(items, key = { it.id }) { anime ->
             AnimeGridCard(
                 anime = anime,
@@ -607,85 +637,73 @@ private fun ErrorBlock(onRetry: () -> Unit) {
 }
 
 /**
- * The newest episodes, in the order the site published them.
- *
- * One row per episode post, with its own number on the poster and the show's own name
- * under it, so the rail says what came out rather than which shows exist.
+ * One newest episode, drawn exactly like a catalogue card: same poster shape, same card,
+ * same two-line title. The episode number sits on the poster.
  */
 @Composable
-private fun LatestEpisodesRail(
-    episodes: List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode>,
-    onPlay: (com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) -> Unit
+private fun LatestEpisodeCard(
+    episode: com.youssef.sukun.data.source.Anime4upSource.LatestEpisode,
+    onClick: () -> Unit
 ) {
-    if (episodes.isEmpty()) return
     val colors = naghmaColors()
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "أحدث الحلقات",
-            color = colors.ink,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)
-        )
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.card)
+            .tapClickable { onClick() }
+            .padding(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(15.dp))
+                .background(colors.fill)
         ) {
-            episodes.forEach { episode ->
-                item {
-                    Column(
-                        modifier = Modifier
-                            .width(112.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.card)
-                            .tapClickable { onPlay(episode) }
-                            .padding(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.fill)
-                        ) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(episode.poster)
-                                    .crossfade(true)
-                                    .build(),
-                                contentDescription = episode.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xB3000000))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "الحلقة " + episode.episode,
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        Text(
-                            text = episode.title,
-                            color = colors.ink,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(4.dp)
-                        )
-                    }
-                }
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(episode.poster)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = episode.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xB3000000))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "الحلقة " + episode.episode,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
             }
         }
+        Text(
+            text = episode.title,
+            color = colors.ink,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 7.dp)
+        )
+        Text(
+            text = "الحلقة " + episode.episode,
+            color = colors.mute,
+            fontSize = 11.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 1.dp, bottom = 5.dp)
+        )
     }
 }
-
