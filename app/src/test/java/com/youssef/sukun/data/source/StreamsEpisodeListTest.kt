@@ -92,4 +92,46 @@ class StreamsEpisodeListTest {
         )
         assertEquals(listOf(1, 2, 3), listing?.episodes?.map { it.number })
     }
+
+    @Test
+    fun anyNameWeHoldForTheShowCanMatchTheSource() = runBlocking {
+        // AniList calls it "Attack on Titan"; the Arabic source lists the Arabic name.
+        val listing = Streams.episodeList(
+            titles = listOf("Attack on Titan", "هجوم العمالقة"),
+            chain = listOf(
+                FakeSource(
+                    "arabic-only",
+                    listOf(show("انمي هجوم العمالقة مترجمة")),
+                    episodes = rows(25)
+                )
+            )
+        )
+        assertEquals("arabic-only", listing?.sourceId)
+        assertEquals(25, listing?.episodes?.size)
+    }
+
+    @Test
+    fun anExactNameBeatsALongerTitleThatOnlyContainsIt() {
+        // Both titles contain the name; the show itself is the one without the season.
+        val picked = Streams.pick(
+            catalogue = listOf(
+                show("Naruto Shippuden"),
+                show("Naruto"),
+                show("Naruto the Movie")
+            ),
+            titles = listOf("Naruto")
+        )
+        assertEquals("Naruto", picked?.title)
+    }
+
+    @Test
+    fun aSourceWithNothingSimilarIsNotMatchedAtAll() = runBlocking {
+        val listing = Streams.episodeList(
+            titles = listOf("Hoppers"),
+            chain = listOf(
+                FakeSource("other", listOf(show("Something Else")), episodes = rows(4))
+            )
+        )
+        assertNull(listing)
+    }
 }

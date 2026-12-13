@@ -43,6 +43,9 @@ object Anime4upSource : StreamSource {
     private var index: List<Entry>? = null
     private var indexAt = 0L
 
+    /** One detail fetch per show per session: the list is what the rows are drawn from. */
+    private val episodeCache = HashMap<String, List<SourceEpisode>>()
+
     private class Entry(
         val id: String,
         val title: String,
@@ -55,8 +58,10 @@ object Anime4upSource : StreamSource {
         entries
             .groupBy { it.title }
             .map { (title, group) ->
+                // The id is the newest episode's own post id: its detail page carries the
+                // show's whole episode list, which is where the rows come from.
                 SourceShow(
-                    id = title,
+                    id = group.first().id,
                     title = title,
                     cover = group.first().poster,
                     episodes = group.size,
@@ -66,11 +71,41 @@ object Anime4upSource : StreamSource {
             .sortedByDescending { it.episodes }
     }
 
+    /**
+     * A show's episodes.
+     *
+     * The search index is a feed of the newest post of each show, one entry per title, so
+     * reading episodes out of it gave every show a single episode. The episode post's own
+     * detail carries the whole list: the newest episode with the number, the title and the
+     * id of each earlier one. That list is what this returns, each row keyed by the
+     * episode's own id, which is what its mirrors are fetched with.
+     */
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
-        index()
-            .filter { it.title == show.id }
-            .sortedBy { it.episode }
-            .map { SourceEpisode(number = it.episode, title = "الحلقة ${it.episode}", key = it.id) }
+        episodeCache[show.id]?.let { return@withContext it }
+        val entry = index().firstOrNull { it.id == show.id }
+        val detail = entry?.let { get("$BASE/data/details/${it.id}.json") }
+        val listed = detail?.let { parseEpisodes(it) }
+        val rows = listed ?: entry?.let {
+            listOf(SourceEpisode(number = it.episode, title = "الحلقة ${it.episode}", key = it.id))
+        } ?: emptyList()
+        if (rows.isNotEmpty()) episodeCache[show.id] = rows
+        rows
+    }
+
+    /** The detail page's own episode list. Null when it carries none this app can use. */
+    internal fun parseEpisodes(detail: String): List<SourceEpisode>? {
+        val json = runCatching { JSONObject(detail) }.getOrNull() ?: return null
+        val array = json.optJSONArray("episodes") ?: return null
+        val rows = ArrayList<SourceEpisode>(array.length())
+        for (position in 0 until array.length()) {
+            val item = array.optJSONObject(position) ?: continue
+            val key = item.optString("id")
+            if (key.isEmpty()) continue
+            val number = item.optInt("number", 0)
+            if (number <= 0) continue
+            rows.add(SourceEpisode(number = number, title = "الحلقة $number", key = key))
+        }
+        return rows.ifEmpty { null }
     }
 
     override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
@@ -166,6 +201,7 @@ object Anime4upSource : StreamSource {
     fun invalidate() {
         index = null
         indexAt = 0L
+        episodeCache.clear()
     }
 
     /** One request, with its status and the head of any refusal recorded in Diagnostics. */

@@ -37,16 +37,24 @@ object Streams {
     suspend fun episodeList(
         title: String,
         chain: List<StreamSource> = Sources.animeSources
+    ): EpisodeListing? = episodeList(listOf(title), chain)
+
+    /**
+     * The same walk, matched against every name we hold for a show.
+     *
+     * One name is not enough: AniList calls a show "Attack on Titan" and the Arabic source
+     * lists it as "هجوم العمالقة", so a single-title match found nothing and every row the
+     * screen showed failed when it was tapped. Any of the names matching is a match.
+     */
+    suspend fun episodeList(
+        titles: List<String>,
+        chain: List<StreamSource> = Sources.animeSources
     ): EpisodeListing? {
         for (source in chain) {
             if (source.browserOnly) continue
             val listing = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching {
-                    val show = source.catalogue()
-                        .asSequence()
-                        .filter { similar(it.title, title) }
-                        .minByOrNull { it.title.length }
-                        ?: return@runCatching null
+                    val show = pick(source.catalogue(), titles) ?: return@runCatching null
                     val episodes = source.episodes(show).sortedBy { it.number }
                     if (episodes.isEmpty()) null
                     else EpisodeListing(source.id, show, episodes)
@@ -88,11 +96,14 @@ object Streams {
         return resolved
     }
 
-    suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
+    suspend fun forTitle(title: String, episode: Int): ResolvedStream? =
+        forTitle(listOf(title), episode)
+
+    suspend fun forTitle(titles: List<String>, episode: Int): ResolvedStream? {
         for (source in Sources.animeSources) {
             if (source.browserOnly) continue
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
-                runCatching { attempt(source, title, episode) }.getOrNull()
+                runCatching { attempt(source, titles, episode) }.getOrNull()
             }
             if (resolved != null) {
                 com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
@@ -105,25 +116,52 @@ object Streams {
 
     private suspend fun attempt(
         source: StreamSource,
-        title: String,
+        titles: List<String>,
         episode: Int
     ): ResolvedStream? {
-        val show = source.catalogue()
-            .asSequence()
-            .filter { similar(it.title, title) }
-            .minByOrNull { it.title.length }
-            ?: return null
+        val show = pick(source.catalogue(), titles) ?: return null
         val wanted = source.episodes(show).firstOrNull { it.number == episode } ?: return null
         val stream = source.stream(show, wanted) ?: return null
         return ResolvedStream(stream.url, stream.hls, stream.quality, source.id, show.title)
     }
 
-    /** Titles differ by punctuation and by the site's decorations, not by words. */
-    private fun similar(candidate: String, wanted: String): Boolean {
-        val a = normalise(candidate)
-        val b = normalise(wanted)
-        if (a.isEmpty() || b.isEmpty()) return false
-        return a == b || a.startsWith(b) || b.startsWith(a) || a.contains(b) || b.contains(a)
+    /**
+     * The best match for any name we hold for a show.
+     *
+     * Titles differ by punctuation and by the site's decorations, not by words, so a match
+     * is scored: the same name beats a name that starts with it, which beats a name that
+     * merely contains it. The old rule took the shortest matching title, which handed back
+     * a one-episode special for a show the person meant to watch in full.
+     */
+    internal fun pick(catalogue: List<SourceShow>, titles: List<String>): SourceShow? {
+        val wanted = titles.map { normalise(it) }.filter { it.isNotEmpty() }
+        if (wanted.isEmpty()) return null
+        var best: SourceShow? = null
+        var bestScore = 0
+        var bestLength = Int.MAX_VALUE
+        for (candidate in catalogue) {
+            val name = normalise(candidate.title)
+            if (name.isEmpty()) continue
+            var score = 0
+            for (other in wanted) {
+                val here = when {
+                    name == other -> 4
+                    name.startsWith(other) || other.startsWith(name) -> 3
+                    name.contains(other) || other.contains(name) -> 2
+                    else -> 0
+                }
+                if (here > score) score = here
+            }
+            if (score <= 0) continue
+            // A better name wins; at the same quality the shorter title is the show itself
+            // rather than a season or a special of it.
+            if (score > bestScore || (score == bestScore && candidate.title.length < bestLength)) {
+                best = candidate
+                bestScore = score
+                bestLength = candidate.title.length
+            }
+        }
+        return best
     }
 
     private fun normalise(value: String): String =

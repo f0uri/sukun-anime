@@ -101,6 +101,7 @@ fun AnimeDetailsSheet(
     repository: AnimeRepository,
     onPlay: (com.youssef.sukun.data.source.ResolvedStream) -> Unit,
     onPlayLocal: (java.io.File, String) -> Unit,
+    onBrowserFallback: (String) -> Unit,
     onDismiss: () -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
@@ -122,6 +123,7 @@ fun AnimeDetailsSheet(
     val playingEpisode by viewModel.playingEpisode.collectAsState()
     val playRequest by viewModel.play.collectAsState()
     val playLocalRequest by viewModel.playLocal.collectAsState()
+    val browserFallback by viewModel.browserFallback.collectAsState()
     val downloadingEpisode by viewModel.downloadingEpisode.collectAsState()
     val downloads by com.youssef.sukun.data.download.DownloadStore.records.collectAsState()
 
@@ -134,6 +136,12 @@ fun AnimeDetailsSheet(
         playRequest?.let {
             onPlay(it)
             viewModel.clearPlay()
+        }
+    }
+    LaunchedEffect(browserFallback) {
+        browserFallback?.let {
+            onBrowserFallback(it)
+            viewModel.clearBrowserFallback()
         }
     }
     LaunchedEffect(playLocalRequest) {
