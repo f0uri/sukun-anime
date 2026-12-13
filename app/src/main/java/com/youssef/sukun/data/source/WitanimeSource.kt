@@ -30,6 +30,13 @@ object WitanimeSource : StreamSource {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    // A browser source has no catalogue of its own to list.
+    override suspend fun catalogue(): List<SourceShow> = emptyList()
+
+    override suspend fun episodes(show: SourceShow): List<SourceEpisode> = emptyList()
+
+    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+
     override fun searchUrl(query: String): String =
         "https://witanime.site/search?q=" + android.net.Uri.encode(query)
 

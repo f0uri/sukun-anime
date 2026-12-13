@@ -19,6 +19,13 @@ object SnoanimeSource : StreamSource {
     override val label: String = "SnoAnime"
     override val browserOnly: Boolean = false
 
+    // A source that lists its own catalogue has no browser side.
+    override val homeUrl: String = ""
+    override fun searchUrl(query: String): String = ""
+    override fun isStreamFrame(url: String): Boolean = false
+    override suspend fun resolve(embedUrl: String): String? = null
+
+
     private const val BASE = "https://snoanime.net"
     private const val API = "$BASE/api/anime_proxy.php"
 

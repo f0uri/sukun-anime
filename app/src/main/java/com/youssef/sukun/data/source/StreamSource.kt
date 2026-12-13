@@ -38,21 +38,21 @@ interface StreamSource {
     /** True when the catalogue exists only inside the browser view. */
     val browserOnly: Boolean
 
-    suspend fun catalogue(): List<SourceShow> = emptyList()
+    suspend fun catalogue(): List<SourceShow>
 
-    suspend fun episodes(show: SourceShow): List<SourceEpisode> = emptyList()
+    suspend fun episodes(show: SourceShow): List<SourceEpisode>
 
-    suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+    suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream?
 
-    // Browser sources only.
+    // Browser sources only. An API source answers empty or false to all of these.
 
-    val homeUrl: String get() = ""
+    val homeUrl: String
 
-    fun searchUrl(query: String): String = homeUrl
+    fun searchUrl(query: String): String
 
-    fun isStreamFrame(url: String): Boolean = false
+    fun isStreamFrame(url: String): Boolean
 
-    suspend fun resolve(embedUrl: String): String? = null
+    suspend fun resolve(embedUrl: String): String?
 }
 
 object Sources {

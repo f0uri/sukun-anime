@@ -21,6 +21,13 @@ object Anime4upSource : StreamSource {
     override val label: String = "Anime4Up"
     override val browserOnly: Boolean = false
 
+    // A source that lists its own catalogue has no browser side.
+    override val homeUrl: String = ""
+    override fun searchUrl(query: String): String = ""
+    override fun isStreamFrame(url: String): Boolean = false
+    override suspend fun resolve(embedUrl: String): String? = null
+
+
     private const val BASE = "https://anime4up.xyz"
 
     private val client = OkHttpClient.Builder()
