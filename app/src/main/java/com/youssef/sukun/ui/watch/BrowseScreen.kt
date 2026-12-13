@@ -48,6 +48,7 @@ import com.youssef.sukun.data.source.SourceShow
 import com.youssef.sukun.data.source.Sources
 import com.youssef.sukun.data.source.StreamSource
 import com.youssef.sukun.data.source.Streams
+import com.youssef.sukun.ui.theme.NaghmaImageCard
 import com.youssef.sukun.ui.theme.naghmaColors
 import kotlinx.coroutines.launch
 
@@ -167,6 +168,14 @@ fun BrowseScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (episodes.isEmpty()) {
+                Text(
+                    text = "جارٍ تحميل الحلقات",
+                    color = colors.mute,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
             LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
                 items(episodes) { episode ->
                     Box(
@@ -179,8 +188,8 @@ fun BrowseScreen(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
+                                message = "جارٍ تجهيز الحلقة"
                                 scope.launch {
-                                    message = null
                                     val resolved = runCatching {
                                         if (show.first in Sources.animeSources) {
                                             Streams.forTitle(show.second.title, episode.number)
@@ -231,30 +240,24 @@ fun BrowseScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 gridItems(filtered) { entry ->
-                    Column(
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            scope.launch {
+                    Column {
+                        NaghmaImageCard(
+                            imageUrl = entry.second.cover,
+                            title = entry.second.title,
+                            onClick = {
                                 message = null
-                                val list = runCatching { entry.first.episodes(entry.second) }
-                                    .getOrDefault(emptyList())
-                                episodes = list
                                 openShow = entry
-                                if (list.isEmpty()) message = "لا توجد حلقات"
-                            }
-                        }
-                    ) {
-                        AsyncImage(
-                            model = entry.second.cover,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                                episodes = emptyList()
+                                scope.launch {
+                                    val list = runCatching { entry.first.episodes(entry.second) }
+                                        .getOrDefault(emptyList())
+                                    episodes = list
+                                    if (list.isEmpty()) message = "لا توجد حلقات متاحة"
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(colors.fill)
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
