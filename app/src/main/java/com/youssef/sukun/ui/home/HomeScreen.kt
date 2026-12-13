@@ -546,7 +546,11 @@ private fun AnimeGridCard(
             color = colors.ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            // Two lines, not one: "Black Clover: S..." and "Black Clover: T..." are two
+            // different shows he cannot tell apart, and the title is the only thing on the
+            // card that says which.
+            maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 7.dp)
         )
