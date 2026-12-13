@@ -9,18 +9,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,86 +42,77 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.youssef.sukun.data.source.ResolvedStream
 import com.youssef.sukun.data.source.SourceEpisode
 import com.youssef.sukun.data.source.SourceShow
 import com.youssef.sukun.data.source.Sources
-import com.youssef.sukun.data.source.Streams
 import com.youssef.sukun.data.source.StreamSource
+import com.youssef.sukun.data.source.Streams
 import com.youssef.sukun.ui.theme.naghmaColors
 import kotlinx.coroutines.launch
 
 /**
- * The catalogue of whichever source is picked. Everything here is plain HTTP: no browser
- * is involved, and the player only receives the address the source handed back.
+ * The catalogue, as posters. The app picks the source itself: no picker, no source name
+ * anywhere, and a source that cannot answer is replaced by the next one without a word.
  */
 @Composable
 fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
     val colors = naghmaColors()
     val scope = rememberCoroutineScope()
-    var source by remember { mutableStateOf<StreamSource>(Sources.default) }
     var query by remember { mutableStateOf("") }
-    var shows by remember { mutableStateOf<List<SourceShow>>(emptyList()) }
+    var entries by remember { mutableStateOf<List<Pair<StreamSource, SourceShow>>>(emptyList()) }
     var episodes by remember { mutableStateOf<List<SourceEpisode>>(emptyList()) }
-    var openShow by remember { mutableStateOf<SourceShow?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var openShow by remember { mutableStateOf<Pair<StreamSource, SourceShow>?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(source) {
-        if (source.browserOnly) return@LaunchedEffect
+    LaunchedEffect(Unit) {
         loading = true
-        failed = false
-        val list = runCatching { source.catalogue() }.getOrDefault(emptyList())
-        shows = list
+        val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
+        for (source in Sources.all) {
+            if (source.browserOnly) continue
+            runCatching { source.catalogue() }.getOrDefault(emptyList())
+                .forEach { loaded.add(source to it) }
+        }
+        entries = loaded
         loading = false
-        failed = list.isEmpty()
+        if (loaded.isEmpty()) message = "لا يوجد شيء هنا"
     }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Spacer(Modifier.statusBarsPadding())
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.card)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Sources.all.forEach { candidate ->
-                val selected = candidate.id == source.id
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) colors.acc else colors.fill)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            source = candidate
-                            openShow = null
-                            episodes = emptyList()
-                            if (candidate.browserOnly) onOpenBrowser(candidate.searchUrl(""))
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = candidate.label,
-                        color = if (selected) colors.on else colors.ink,
-                        fontSize = 13.sp
-                    )
-                }
+            if (query.isEmpty()) {
+                Text(text = "ابحث عن أنمي أو فيلم", color = colors.mute, fontSize = 15.sp)
             }
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = TextStyle(color = colors.ink, fontSize = 15.sp),
+                cursorBrush = SolidColor(colors.acc),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         val show = openShow
         if (show != null) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "‹",
                     color = colors.acc,
-                    fontSize = 22.sp,
+                    fontSize = 24.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .clickable(
@@ -130,9 +122,9 @@ fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
                         .padding(horizontal = 10.dp)
                 )
                 Text(
-                    text = show.title,
+                    text = show.second.title,
                     color = colors.ink,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -142,141 +134,110 @@ fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 3.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(22.dp))
                             .background(colors.card)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
                                 scope.launch {
-                                    // The chain decides: anime4up first, snoanime as the
-                                    // floor. A source that cannot answer is skipped silently.
+                                    message = null
                                     val resolved = runCatching {
-                                        if (source in Sources.animeSources) {
-                                            Streams.forTitle(show.title, episode.number)
+                                        if (show.first in Sources.animeSources) {
+                                            Streams.forTitle(show.second.title, episode.number)
                                         } else {
-                                            source.stream(show, episode)?.let {
-                                                com.youssef.sukun.data.source.ResolvedStream(
-                                                    it.url, it.hls, it.quality, source.id, show.title
-                                                )
+                                            show.first.stream(show.second, episode)?.let {
+                                                ResolvedStream(it.url, it.hls, it.quality, show.first.id, show.second.title)
                                             }
                                         }
                                     }.getOrNull()
                                     if (resolved == null) {
-                                        failed = true
+                                        message = "تعذر التشغيل"
                                     } else {
                                         Playback.play(
                                             resolved.url,
-                                            "${show.title} · ${episode.title}",
+                                            "${show.second.title} · ${episode.title}",
                                             resolved.quality
                                         )
                                         onPlay()
                                     }
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Text(text = episode.title, color = colors.ink, fontSize = 15.sp)
                     }
                 }
             }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.card)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                if (query.isEmpty()) {
-                    Text(text = "ابحث عن أنمي", color = colors.mute, fontSize = 15.sp)
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = colors.ink, fontSize = 15.sp),
-                    cursorBrush = SolidColor(colors.acc),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {}),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        }
+        else {
             if (loading) {
                 Text(
                     text = "جارٍ التحميل",
                     color = colors.mute,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
             }
-            val filtered = shows.filter { query.isBlank() || it.title.contains(query, true) }
-            LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
-                items(filtered) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.card)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                scope.launch {
-                                    loading = true
-                                    val list = runCatching { source.episodes(entry) }.getOrDefault(emptyList())
-                                    episodes = list
-                                    openShow = entry
-                                    loading = false
-                                    failed = list.isEmpty()
-                                }
+            val filtered = entries.filter {
+                query.isBlank() || it.second.title.contains(query, ignoreCase = true)
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                gridItems(filtered) { entry ->
+                    Column(
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            scope.launch {
+                                message = null
+                                val list = runCatching { entry.first.episodes(entry.second) }
+                                    .getOrDefault(emptyList())
+                                episodes = list
+                                openShow = entry
+                                if (list.isEmpty()) message = "لا توجد حلقات"
                             }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        }
                     ) {
                         AsyncImage(
-                            model = entry.cover,
+                            model = entry.second.cover,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(colors.fill)
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = entry.title,
-                                color = colors.ink,
-                                fontSize = 15.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val meta = listOfNotNull(
-                                entry.year.takeIf { it > 0 }?.toString(),
-                                entry.episodes.takeIf { it > 0 }?.let { "$it حلقة" }
-                            ).joinToString(" · ")
-                            if (meta.isNotEmpty()) {
-                                Text(text = meta, color = colors.mute, fontSize = 12.sp)
-                            }
-                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = entry.second.title,
+                            color = colors.ink,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
         }
 
-        if (failed) {
+        val notice = message
+        if (notice != null) {
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.card)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Text(text = "لا يوجد شيء هنا", color = colors.ink, fontSize = 13.sp)
+                Text(text = notice, color = colors.ink, fontSize = 13.sp)
             }
         }
     }

@@ -34,10 +34,15 @@ object SnoanimeSource : StreamSource {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    private var list: List<SourceShow>? = null
+    private var listAt = 0L
+
     override suspend fun catalogue(): List<SourceShow> = withContext(Dispatchers.IO) {
-        val body = get("$API?action=list") ?: return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        list?.let { if (now - listAt < 10 * 60 * 1000) return@withContext it }
+        val body = get("$API?action=list") ?: return@withContext list.orEmpty()
         val array = runCatching { JSONArray(body) }.getOrNull() ?: return@withContext emptyList()
-        (0 until array.length()).mapNotNull { index ->
+        val parsed = (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("id")
             if (id.isEmpty()) return@mapNotNull null
@@ -49,13 +54,16 @@ object SnoanimeSource : StreamSource {
                 year = item.optInt("year", 0)
             )
         }
+        list = parsed
+        listAt = now
+        parsed
     }
 
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
         val body = get("$API?action=detail&id=${show.id}&vr=2") ?: return@withContext emptyList()
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext emptyList()
         val array = json.optJSONArray("episodes") ?: return@withContext emptyList()
-        (0 until array.length()).mapNotNull { index ->
+        val parsed = (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val number = item.optInt("num", index + 1)
             SourceEpisode(

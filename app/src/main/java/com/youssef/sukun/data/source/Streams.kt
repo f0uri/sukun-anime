@@ -18,7 +18,7 @@ data class ResolvedStream(
  */
 object Streams {
 
-    private const val PER_SOURCE_MS = 9000L
+    private const val PER_SOURCE_MS = 15000L
 
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
         for (source in Sources.animeSources) {
@@ -56,6 +56,8 @@ object Streams {
 
     private fun normalise(value: String): String =
         value.lowercase()
+            .replace("انمي", " ")
+            .replace("أنمي", " ")
             .replace(Regex("""الحلقة\s*\d+"""), "")
             .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
             .trim()
