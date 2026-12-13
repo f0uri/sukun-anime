@@ -17,7 +17,7 @@ data class SourceEpisode(
 )
 
 /** A playable address. [hls] tells the player which extractor to use. */
-data class SourceStream(val url: String, val hls: Boolean)
+data class SourceStream(val url: String, val hls: Boolean, val quality: String = "")
 
 /**
  * Where episodes come from. The player only ever receives a [SourceStream], so a site is
@@ -58,7 +58,7 @@ interface StreamSource {
 object Sources {
 
     /** Order matters: the first source that answers wins, and the default is the first. */
-    val all: List<StreamSource> = listOf(SnoanimeSource, Anime4upSource, WitanimeSource)
+    val all: List<StreamSource> = listOf(Anime4upSource, SnoanimeSource, WitanimeSource)
 
     val default: StreamSource get() = all.first()
 

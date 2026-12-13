@@ -74,18 +74,28 @@ object SnoanimeSource : StreamSource {
             val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
             val sources = json.optJSONArray("sources") ?: return@withContext null
             var best: String? = null
+            var bestQuality = ""
             var fallback: String? = null
+            var fallbackQuality = ""
             for (index in 0 until sources.length()) {
                 val item = sources.optJSONObject(index) ?: continue
                 val url = item.optString("url")
                 if (url.isEmpty()) continue
-                when (item.optString("quality").uppercase()) {
-                    "HD" -> best = url
-                    else -> fallback = url
+                val quality = item.optString("quality")
+                when (quality.uppercase()) {
+                    "HD" -> {
+                        best = url
+                        bestQuality = quality
+                    }
+                    else -> {
+                        fallback = url
+                        fallbackQuality = quality
+                    }
                 }
             }
             val url = best ?: fallback ?: json.optString("download").takeIf { it.isNotEmpty() }
-            url?.let { SourceStream(it, hls = it.contains(".m3u8")) }
+            val quality = if (best != null) bestQuality else fallbackQuality
+            url?.let { SourceStream(it, hls = it.contains(".m3u8"), quality = quality) }
         }
 
     private fun absolute(path: String): String = when {

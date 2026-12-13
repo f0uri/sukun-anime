@@ -97,7 +97,7 @@ object Anime4upSource : StreamSource {
                 val embed = mirror.optString("embed_url")
                 if (embed.isEmpty()) continue
                 val playlist = playlistFrom(embed) ?: continue
-                return@withContext SourceStream(playlist, hls = true)
+                return@withContext SourceStream(playlist, hls = true, quality = masterQuality(playlist))
             }
             null
         }
@@ -107,6 +107,18 @@ object Anime4upSource : StreamSource {
         val body = get(embedUrl) ?: return null
         val match = Regex("""(https?://[^"'\s\\]+\.m3u8[^"'\s\\]*)""").find(body) ?: return null
         return match.groupValues[1].replace("\\/", "/")
+    }
+
+    /**
+     * The master playlist lists the variants the host really serves. The highest is the one
+     * the player will show, so it is the only resolution worth naming.
+     */
+    private fun masterQuality(playlistUrl: String): String {
+        val body = get(playlistUrl) ?: return ""
+        val best = Regex("""RESOLUTION=\d+x(\d+)""").findAll(body)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .maxOrNull() ?: return ""
+        return "${best}p"
     }
 
     private fun absolute(path: String): String = when {

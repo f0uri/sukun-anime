@@ -56,10 +56,10 @@ object Playback {
     }
 
     /** Hands a resolved MP4 to the player. No header is needed on the file itself. */
-    fun play(mp4: String, name: String) {
+    fun play(mp4: String, name: String, quality: String = "") {
         val current = engine ?: return
         _failed.value = false
-        _title.value = name
+        _title.value = if (quality.isEmpty()) name else "$name · $quality"
         current.setMediaItem(MediaItem.fromUri(mp4))
         current.prepare()
         current.playWhenReady = true

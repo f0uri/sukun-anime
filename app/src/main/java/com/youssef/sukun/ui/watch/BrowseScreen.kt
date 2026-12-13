@@ -44,6 +44,7 @@ import coil3.compose.AsyncImage
 import com.youssef.sukun.data.source.SourceEpisode
 import com.youssef.sukun.data.source.SourceShow
 import com.youssef.sukun.data.source.Sources
+import com.youssef.sukun.data.source.Streams
 import com.youssef.sukun.data.source.StreamSource
 import com.youssef.sukun.ui.theme.naghmaColors
 import kotlinx.coroutines.launch
@@ -149,11 +150,19 @@ fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
                                 indication = null
                             ) {
                                 scope.launch {
-                                    val stream = runCatching { source.stream(show, episode) }.getOrNull()
-                                    if (stream == null) {
+                                    // The chain decides: anime4up first, snoanime as the
+                                    // floor. A source that cannot answer is skipped silently.
+                                    val resolved = runCatching {
+                                        Streams.forTitle(show.title, episode.number)
+                                    }.getOrNull()
+                                    if (resolved == null) {
                                         failed = true
                                     } else {
-                                        Playback.play(stream.url, "${show.title} · ${episode.title}")
+                                        Playback.play(
+                                            resolved.url,
+                                            "${show.title} · ${episode.title}",
+                                            resolved.quality
+                                        )
                                         onPlay()
                                     }
                                 }
