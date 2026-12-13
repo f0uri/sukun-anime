@@ -74,6 +74,19 @@ object BlkomSource : StreamSource {
     /** The slug a name resolved to, so a second tap does not search again. */
     private val slugByTitle = HashMap<String, String>()
 
+    /**
+     * When the clearance step last failed. While it is recent this source is not asked at all:
+     * two browser round trips per tap to reach the same refusal is the worst thing a chain can
+     * do to a tap's time, and his log shows exactly that before every failed blkom attempt.
+     */
+    @Volatile
+    private var clearanceFailedAt = 0L
+
+    private const val CLEARANCE_RETRY_MS = 10 * 60 * 1000L
+
+    override fun canServe(): Boolean =
+        clearanceFailedAt == 0L || System.currentTimeMillis() - clearanceFailedAt > CLEARANCE_RETRY_MS
+
     override suspend fun catalogue(): List<SourceShow> = emptyList()
 
     /**
@@ -283,6 +296,7 @@ object BlkomSource : StreamSource {
             )
         }.getOrNull()
         val earned = BrowserFetch.cookies(HOST).contains(Clearance.COOKIE)
+        clearanceFailedAt = if (earned) 0L else System.currentTimeMillis()
         NetLog.note(
             "blkom: clearance " + (if (earned) "earned" else "missing") + " (" + when (answer) {
                 null -> "no answer"

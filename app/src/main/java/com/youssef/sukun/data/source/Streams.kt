@@ -1,5 +1,6 @@
 package com.youssef.sukun.data.source
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A stream that is ready for the player, with what the source says about it. */
@@ -193,32 +194,47 @@ object Streams {
         titles: List<String>,
         episode: Int,
         chain: List<StreamSource>
-    ): ResolvedStream? {
+    ): ResolvedStream? = kotlinx.coroutines.coroutineScope {
         // The stream chain, not the list chain: which source produced the row must not decide
         // who is allowed to play it.
+        //
+        // Asked in parallel, because in series the tap waited for every source to finish
+        // before the next one started: his log had a 1.1 MB catalogue read, a seven-page
+        // crawl and an 8-second index read one after another, all before a frame appeared.
+        // The first source that serves wins and the rest are cancelled on the spot.
         lastChainDecline = null
-        for (source in chain) {
-            val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
-                runCatching { attempt(source, titles, episode) }.getOrNull()
+        val winner = kotlinx.coroutines.CompletableDeferred<ResolvedStream>()
+        val workers = chain.map { source ->
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                if (!source.canServe()) {
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "play " + source.id + ": skipped, it cannot serve right now"
+                    )
+                    return@launch
+                }
+                val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
+                    runCatching { attempt(source, titles, episode) }.getOrNull()
+                }
+                if (resolved != null) {
+                    com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
+                    if (!winner.isCompleted) winner.complete(resolved)
+                } else {
+                    source.lastDecline?.let { lastChainDecline = source.id + "|" + it }
+                    com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": refused or missing")
+                }
             }
-            if (resolved != null) {
-                // A chain that ended with an answer has nothing to explain, so the word kept
-                // for the failure line is cleared rather than left over from a source that
-                // was passed on the way.
-                lastChainDecline = null
-                com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
-                return resolved
-            }
-            source.lastDecline?.let { lastChainDecline = source.id + "|" + it }
-            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": refused or missing")
         }
-        // One line that names every source that was asked, so a tap's failure reads as the
-        // chain's own answer instead of a gap between the lines above.
-        com.youssef.sukun.data.net.NetLog.note(
-            "play: none of " + chain.joinToString(", ") { it.id } + " has this show or episode," +
-                " asked with: " + titles.joinToString(" | ").take(180)
-        )
-        return null
+        val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
+        workers.forEach { it.cancel() }
+        if (answer == null) {
+            // One line that names every source that was asked, so a tap's failure reads as the
+            // chain's own answer instead of a gap between the lines above.
+            com.youssef.sukun.data.net.NetLog.note(
+                "play: none of " + chain.joinToString(", ") { it.id } + " has this show or episode," +
+                    " asked with: " + titles.joinToString(" | ").take(180)
+            )
+        }
+        answer
     }
 
     private suspend fun attempt(
