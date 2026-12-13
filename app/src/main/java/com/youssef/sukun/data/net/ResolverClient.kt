@@ -3,7 +3,10 @@ package com.youssef.sukun.data.net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -144,6 +147,71 @@ object ResolverClient {
         parseStream(body)
     }
 
+    /** Work that must never touch the screen path: a POST that is only a gift. */
+    private val poster = kotlinx.coroutines.CoroutineScope(
+        Dispatchers.IO + kotlinx.coroutines.SupervisorJob()
+    )
+
+    /**
+     * Hands a list the phone read to the resolver, so every device gets it.
+     *
+     * Fire and forget, on purpose: it runs off the screen path, nothing awaits it, and a
+     * failure is one Diagnostics line. A resolver that is down can never change what he
+     * sees, because he already has the list by the time this is called.
+     */
+    fun postEpisodes(
+        anilistId: Int,
+        source: String,
+        ref: String,
+        title: String,
+        episodes: List<com.youssef.sukun.data.source.SourceEpisode>
+    ) {
+        val base = ResolverConfig.baseUrl ?: return
+        if (anilistId <= 0 || episodes.isEmpty()) return
+        poster.launch {
+            runCatching {
+                val payload = episodePayload(source, ref, title, episodes)
+                val request = Request.Builder()
+                    .url("$base/v1/shows/$anilistId/episodes")
+                    .post(payload.toRequestBody(JSON_BODY))
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    NetLog.note(
+                        "resolver post: " + response.code + " for " + episodes.size + " rows"
+                    )
+                }
+            }.onFailure {
+                NetLog.note("resolver post failed: " + (it.message ?: "unknown"))
+            }
+        }
+    }
+
+    /** The exact body the resolver stores, built where a test can read it. */
+    internal fun episodePayload(
+        source: String,
+        ref: String,
+        title: String,
+        episodes: List<com.youssef.sukun.data.source.SourceEpisode>
+    ): String = JSONObject().apply {
+        put("source", source)
+        put("ref", ref)
+        put("title", title)
+        put(
+            "episodes",
+            JSONArray().apply {
+                episodes.forEach { row ->
+                    put(
+                        JSONObject().apply {
+                            put("number", row.number)
+                            put("title", row.title)
+                            put("ref", row.key)
+                        }
+                    )
+                }
+            }
+        )
+    }.toString()
+
     private fun get(url: String): String? = runCatching {
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
         client.newCall(request).execute().use { response ->
@@ -152,6 +220,8 @@ object ResolverClient {
             if (!response.isSuccessful) null else body
         }
     }.getOrNull()
+
+    private val JSON_BODY = "application/json; charset=utf-8".toMediaType()
 
     private val MEDIA = Regex("""\.(mp4|m3u8)($|\?)""", RegexOption.IGNORE_CASE)
 }

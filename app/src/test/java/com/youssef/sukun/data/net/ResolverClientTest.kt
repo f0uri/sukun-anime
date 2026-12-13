@@ -109,4 +109,31 @@ class ResolverClientTest {
         )
         assertEquals(true, hls?.third)
     }
+
+    @Test
+    fun thePayloadItPostsCarriesEveryRowWithItsOwnAddress() {
+        val body = ResolverClient.episodePayload(
+            source = "witanime",
+            ref = "https://witanime.site/anime/black-clover-2nd-season",
+            title = "Black Clover 2nd Season",
+            episodes = listOf(
+                com.youssef.sukun.data.source.SourceEpisode(
+                    1, "الحلقة 1", "https://witanime.site/watch/black-clover-2nd-season/1"
+                ),
+                com.youssef.sukun.data.source.SourceEpisode(
+                    2, "الحلقة 2", "https://witanime.site/watch/black-clover-2nd-season/2"
+                )
+            )
+        )
+        val json = org.json.JSONObject(body)
+        assertEquals("witanime", json.getString("source"))
+        assertEquals("https://witanime.site/anime/black-clover-2nd-season", json.getString("ref"))
+        val rows = json.getJSONArray("episodes")
+        assertEquals(2, rows.length())
+        assertEquals(1, rows.getJSONObject(0).getInt("number"))
+        assertEquals(
+            "https://witanime.site/watch/black-clover-2nd-season/1",
+            rows.getJSONObject(0).getString("ref")
+        )
+    }
 }
