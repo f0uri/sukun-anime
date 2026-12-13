@@ -23,6 +23,9 @@ class AnimeRadarApplication : Application() {
         // Every source reads its pages in the browser from now on.
         com.youssef.sukun.data.source.Sources.attach(this)
 
+        // Says in Diagnostics whether this build carries a resolver address or not.
+        com.youssef.sukun.data.net.ResolverConfig.log()
+
         // Once an hour: new posts, new films, and the episode lists already known topped up.
         com.youssef.sukun.data.refresh.HourlyRefresh.schedule(this)
 

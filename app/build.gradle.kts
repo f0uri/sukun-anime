@@ -14,8 +14,8 @@ android {
         applicationId = "com.youssef.sukun"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 23
-        versionName = "1.8.0"
+        versionCode = 25
+        versionName = "1.9.0"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -44,6 +44,18 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // The resolver's address comes from a repository secret at build time, never from the
+    // source. When the secret is absent the field is empty and the resolver is disabled, so
+    // a missing secret can never break a release.
+    val resolverBaseUrl = (System.getenv("RESOLVER_BASE_URL") ?: "").trim()
+    defaultConfig {
+        buildConfigField(
+            "String",
+            "RESOLVER_BASE_URL",
+            "\"" + resolverBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        )
     }
 
     packaging {
