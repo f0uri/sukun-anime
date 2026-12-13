@@ -155,7 +155,9 @@ class AkwamSource(private val context: Context) : StreamSource {
                         cover = known?.cover ?: entry.cover,
                         // The sitemap only lists pages that exist, so each one has a page
                         // to open. An empty episode list is reported on the detail screen.
-                        episodes = 1,
+                        // 0, not 1: a listing row does not know its episode count, and a card that
+                // prints it must not read «حلقة واحدة» for a film.
+                episodes = 0,
                         year = known?.year ?: entry.year
                     )
                 )
@@ -179,7 +181,9 @@ class AkwamSource(private val context: Context) : StreamSource {
                 id = entry.url,
                 title = entry.title,
                 cover = entry.cover,
-                episodes = 1,
+                // 0, not 1: a listing row does not know its episode count, and a card that
+                // prints it must not read «حلقة واحدة» for a film.
+                episodes = 0,
                 year = entry.year
             )
         }
@@ -193,7 +197,9 @@ class AkwamSource(private val context: Context) : StreamSource {
                 id = entry.url,
                 title = entry.title,
                 cover = entry.cover,
-                episodes = 1,
+                // 0, not 1: a listing row does not know its episode count, and a card that
+                // prints it must not read «حلقة واحدة» for a film.
+                episodes = 0,
                 year = entry.year
             )
         }
@@ -291,7 +297,9 @@ class AkwamSource(private val context: Context) : StreamSource {
                 title = item.optString("title"),
                 cover = if (stored.isNotEmpty()) stored
                 else if (poster.isEmpty()) "" else AkwamCatalogue.POSTER_HOST + poster,
-                episodes = 1,
+                // 0, not 1: a listing row does not know its episode count, and a card that
+                // prints it must not read «حلقة واحدة» for a film.
+                episodes = 0,
                 year = item.optInt("year", 0)
             )
         }
@@ -305,7 +313,9 @@ class AkwamSource(private val context: Context) : StreamSource {
                 id = entry.url,
                 title = entry.title,
                 cover = entry.cover,
-                episodes = 1,
+                // 0, not 1: a listing row does not know its episode count, and a card that
+                // prints it must not read «حلقة واحدة» for a film.
+                episodes = 0,
                 year = entry.year,
                 categories = entry.categories
             )
