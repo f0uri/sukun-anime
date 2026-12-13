@@ -43,6 +43,33 @@ class EpisodeRowsTest {
     }
 
     @Test
+    fun aSourceThatListsMoreRowsThanTheCountWins() {
+        val fromSource = (1..24).map {
+            SourceEpisode(number = it, title = "الحلقة $it", key = "https://example.test/$it")
+        }
+        val rows = EpisodeRows.build(1, fromSource)
+        assertEquals(24, rows.size)
+        assertEquals("https://example.test/1", rows[0].key)
+    }
+
+    @Test
+    fun aCountOfOneWithNoSourceListIsStillOneRow() {
+        val rows = EpisodeRows.build(1, emptyList())
+        assertEquals(1, rows.size)
+        assertEquals(1, rows[0].number)
+    }
+
+    @Test
+    fun aRowKeepsItsOwnSourceAddress() {
+        val fromSource = listOf(
+            SourceEpisode(number = 4, title = "الحلقة 4", key = "https://example.test/ep/4")
+        )
+        val rows = EpisodeRows.build(12, fromSource)
+        assertEquals("https://example.test/ep/4", rows[3].key)
+        assertEquals("", rows[4].key)
+    }
+
+    @Test
     fun noCountAndNoSourceIsAnEmptyListNotAnInventedOne() {
         assertTrue(EpisodeRows.build(0, emptyList()).isEmpty())
     }

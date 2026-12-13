@@ -6,7 +6,9 @@ data class SourceShow(
     val title: String,
     val cover: String,
     val episodes: Int,
-    val year: Int
+    val year: Int,
+    /** The site's own categories for this title, empty when it published none. */
+    val categories: List<String> = emptyList()
 )
 
 /** One episode of a title. [key] is what the source needs to ask for the stream. */

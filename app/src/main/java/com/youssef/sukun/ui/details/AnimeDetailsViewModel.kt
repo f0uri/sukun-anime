@@ -72,6 +72,8 @@ class AnimeDetailsViewModel(
     private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
     private var episodesLoaded = false
+    /** The source that listed these rows, with the show it matched. */
+    private var listing: com.youssef.sukun.data.source.Streams.EpisodeListing? = null
 
     init {
         // Instant content: if the UI already showed this anime (home,
@@ -109,10 +111,11 @@ class AnimeDetailsViewModel(
         _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
-            val listing = com.youssef.sukun.data.source.Streams.episodeList(title)
+            val found = com.youssef.sukun.data.source.Streams.episodeList(title)
+            listing = found
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
-                listing?.episodes.orEmpty()
+                found?.episodes.orEmpty()
             )
             _episodes.value = rows
             _episodesLoading.value = false
@@ -136,7 +139,13 @@ class AnimeDetailsViewModel(
         _playingEpisode.value = number
         _episodeMessage.value = null
         viewModelScope.launch {
-            val resolved = com.youssef.sukun.data.source.Streams.forTitle(title, number)
+            // The row's own source and its own episode key first: that is the address the
+            // row came from, and it does not depend on a catalogue search succeeding now.
+            val known = listing
+            val resolved = (if (known != null) {
+                com.youssef.sukun.data.source.Streams.playFrom(known, number)
+            } else null)
+                ?: com.youssef.sukun.data.source.Streams.forTitle(title, number)
             _playingEpisode.value = null
             if (resolved == null) {
                 _episodeMessage.value = "تعذر تشغيل الحلقة"

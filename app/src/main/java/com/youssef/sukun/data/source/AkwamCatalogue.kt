@@ -16,7 +16,8 @@ object AkwamCatalogue {
         val title: String,
         val year: Int,
         val cover: String = "",
-        val quality: String = ""
+        val quality: String = "",
+        val categories: List<String> = emptyList()
     )
 
     /** Every akwam poster lives on one host, so the snapshot stores only the path. */
@@ -57,6 +58,11 @@ object AkwamCatalogue {
             if (title.isEmpty()) return@mapNotNull null
             val poster = item.optString("p")
             val tmdb = item.optString("m")
+            val categoryArray = item.optJSONArray("c")
+            val categories = if (categoryArray == null) emptyList() else
+                (0 until categoryArray.length()).mapNotNull { i ->
+                    categoryArray.optString(i).takeIf { it.isNotEmpty() }
+                }
             Entry(
                 url = url,
                 title = title,
@@ -67,7 +73,8 @@ object AkwamCatalogue {
                     tmdb.isNotEmpty() -> TMDB_HOST + tmdb
                     poster.isNotEmpty() -> POSTER_HOST + poster
                     else -> ""
-                }
+                },
+                categories = categories
             )
         }
     }

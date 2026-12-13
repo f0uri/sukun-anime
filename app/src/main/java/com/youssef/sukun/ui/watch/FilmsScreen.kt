@@ -78,11 +78,9 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
             return@LaunchedEffect
         }
         val result = runCatching {
-            when {
-                query.isNotBlank() -> source.searchFilms(query.trim())
-                chip.path.isEmpty() -> source.catalogue()
-                else -> source.listing(chip.path)
-            }
+            if (query.isNotBlank()) source.searchFilms(query.trim())
+            else if (chip.label == ALL_CHIP) source.catalogue()
+            else source.catalogue().filter { show -> chip.label in show.categories }
         }.getOrDefault(emptyList())
         shows = result
         loading = false
@@ -168,22 +166,41 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
     }
 }
 
-/** One chip and the listing page behind it. The paths are akwam's own categories. */
-data class FilmChip(val label: String, val path: String)
+/**
+ * One chip. Every label is akwam's own category name, captured for each title at build time,
+ * so a chip filters the catalogue already on the device and answers instantly.
+ *
+ * The order is the site's taxonomy by how many titles it carries, not a list invented here.
+ */
+data class FilmChip(val label: String)
+
+const val ALL_CHIP = "الكل"
 
 val FILM_CHIPS = listOf(
-    FilmChip("الكل", ""),
-    FilmChip("أفلام", "/movies"),
-    FilmChip("مسلسلات", "/series"),
-    FilmChip("دراما كورية", "/series?language=12"),
-    FilmChip("أفلام أجنبية", "/movies?section=30"),
-    FilmChip("أفلام عربية", "/movies?section=29"),
-    FilmChip("أفلام هندية", "/movies?section=31"),
-    FilmChip("أفلام آسيوية", "/movies?section=33"),
-    FilmChip("كوميدي", "/movies?category=20"),
-    FilmChip("جريمة", "/movies?category=21"),
-    FilmChip("خيال علمي", "/movies?category=24"),
-    FilmChip("حربية", "/movies?section=29&category=25"),
-    FilmChip("مسلسلات تركية", "/series?section=32"),
-    FilmChip("مسلسلات أجنبية", "/series?section=30")
+    FilmChip(ALL_CHIP),
+    FilmChip("دراما"),
+    FilmChip("كوميدي"),
+    FilmChip("اكشن"),
+    FilmChip("اثارة"),
+    FilmChip("جريمة"),
+    FilmChip("رعب"),
+    FilmChip("مغامرة"),
+    FilmChip("NETFLIX"),
+    FilmChip("رومانسي"),
+    FilmChip("انمي"),
+    FilmChip("غموض"),
+    FilmChip("فانتازيا"),
+    FilmChip("مدبلج"),
+    FilmChip("خيال علمي"),
+    FilmChip("عائلي"),
+    FilmChip("رمضان"),
+    FilmChip("تاريخي"),
+    FilmChip("سيرة ذاتية"),
+    FilmChip("موسيقى"),
+    FilmChip("حربي"),
+    FilmChip("رياضي"),
+    FilmChip("وثائقي"),
+    FilmChip("قصير"),
+    FilmChip("غربي"),
+    FilmChip("اطفال")
 )

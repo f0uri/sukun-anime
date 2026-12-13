@@ -310,7 +310,8 @@ class AkwamSource(private val context: Context) : StreamSource {
                 title = entry.title,
                 cover = entry.cover,
                 episodes = 1,
-                year = entry.year
+                year = entry.year,
+                categories = entry.categories
             )
         }
     }.getOrDefault(emptyList())
