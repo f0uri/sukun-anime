@@ -192,14 +192,27 @@ object Anime4upSource : StreamSource {
         return entries
     }
 
-    /** The index titles carry the episode number and the site's own tail. */
-    private fun cleanTitle(raw: String): String = raw
-        .replace(Regex("""الحلقة\s*\d+"""), "")
-        .replace("مترجمة", "")
-        .replace("اون لاين", "")
-        .replace("أون لاين", "")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
+    /**
+     * The index titles carry the episode number, the site's own tail and a leading "انمي".
+     *
+     * The word says nothing: every title here is an anime. It is stripped so a rail card
+     * spends its two lines on the name he is looking for instead of on that word.
+     */
+    private fun cleanTitle(raw: String): String {
+        val stripped = raw
+            .replace(Regex("""الحلقة\s*\d+"""), "")
+            .replace("مترجمة", "")
+            .replace("اون لاين", "")
+            .replace("أون لاين", "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return stripped
+            .removePrefix("انمي ")
+            .removePrefix("أنمي ")
+            .removePrefix("انمي")
+            .removePrefix("أنمي")
+            .trim()
+    }
 
     private suspend fun playlistFrom(embedUrl: String): String? {
         val body = get(embedUrl) ?: return null
