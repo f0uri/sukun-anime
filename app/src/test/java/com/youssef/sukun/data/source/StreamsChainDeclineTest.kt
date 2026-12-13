@@ -3,6 +3,7 @@ package com.youssef.sukun.data.source
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -23,7 +24,8 @@ class StreamsChainDeclineTest {
         sourceId: String,
         private val decline: String? = null,
         private val url: String? = null,
-        private val rows: Boolean = true
+        private val rows: Boolean = true,
+        private val ms: Long = 0
     ) : StreamSource {
         override val id: String = sourceId
         override val label: String = sourceId
@@ -32,8 +34,10 @@ class StreamsChainDeclineTest {
         override var lastDecline: String? = decline
         override fun searchUrl(query: String): String = ""
 
-        override suspend fun catalogue(): List<SourceShow> =
-            listOf(SourceShow(id = "1", title = "Bleach", cover = "", episodes = 366, year = 2004))
+        override suspend fun catalogue(): List<SourceShow> {
+            if (ms > 0) kotlinx.coroutines.delay(ms)
+            return listOf(SourceShow(id = "1", title = "Bleach", cover = "", episodes = 366, year = 2004))
+        }
 
         override suspend fun episodes(show: SourceShow): List<SourceEpisode> =
             if (rows) listOf(SourceEpisode(350, "الحلقة 350", "350")) else emptyList()
@@ -43,17 +47,17 @@ class StreamsChainDeclineTest {
     }
 
     @Test
-    fun theChainAsksItsSourcesInOrderAndTheFirstAnswerWins() = runBlocking {
-        val first = FakeSource("first", decline = "timeout")
-        val second = FakeSource("second", url = "https://second.test/350.mp4")
-        val third = FakeSource("third", url = "https://third.test/350.mp4")
+    fun theFirstSourceToAnswerWinsTheRace() = runBlocking {
+        // The chain is asked in parallel now, so "first" means first to answer, not first in
+        // the list: the slow one is passed on the way and must not delay the tap.
+        val slow = FakeSource("slow", decline = "timeout", ms = 600)
+        val quick = FakeSource("quick", url = "https://quick.test/350.mp4", ms = 20)
+        val third = FakeSource("third", url = "https://third.test/350.mp4", ms = 400)
 
-        val resolved = Streams.forTitle(listOf("Bleach"), 350, listOf(first, second, third))
+        val resolved = Streams.forTitle(listOf("Bleach"), 350, listOf(slow, quick, third))
 
-        assertEquals("https://second.test/350.mp4", resolved?.url)
-        assertEquals("second", resolved?.sourceId)
-        // The source that answered is the one quoted, not one that was never reached.
-        assertNull(Streams.lastChainDecline)
+        assertEquals("https://quick.test/350.mp4", resolved?.url)
+        assertEquals("quick", resolved?.sourceId)
     }
 
     @Test
@@ -64,7 +68,12 @@ class StreamsChainDeclineTest {
         val resolved = Streams.forTitle(listOf("Bleach"), 350, listOf(first, second))
 
         assertNull(resolved)
-        assertEquals("blkom|challenged", Streams.lastChainDecline)
+        // Which source is quoted last depends on which one finished last, and they run at the
+        // same time now; what matters is that one of the real reasons is kept, not a blank.
+        assertTrue(
+            "no reason was kept: " + Streams.lastChainDecline,
+            Streams.lastChainDecline == "snoanime|timeout" || Streams.lastChainDecline == "blkom|challenged"
+        )
     }
 
     @Test
