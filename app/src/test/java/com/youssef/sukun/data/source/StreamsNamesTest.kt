@@ -35,6 +35,18 @@ class StreamsNamesTest {
     }
 
     @Test
+    fun aRowThatBelongsToAnotherShowDoesNotLeadTheSearch() {
+        // This is the Frieren bug: a row from a misfiled listing put "Sousou no Frieren" first
+        // for every show, and the chain then played Frieren's episode.
+        val names = Streams.namesFor(
+            "Sousou no Frieren",
+            listOf("Outlaw Star", "Seihou Bukyou Outlaw Star")
+        )
+
+        assertEquals(listOf("Outlaw Star", "Seihou Bukyou Outlaw Star"), names)
+    }
+
+    @Test
     fun aBlankOrMissingRowTitleChangesNothing() {
         val titles = listOf("Sousou no Frieren", "Frieren")
 

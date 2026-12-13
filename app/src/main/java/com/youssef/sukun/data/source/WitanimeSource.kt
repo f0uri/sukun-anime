@@ -24,10 +24,17 @@ object WitanimeSource : StreamSource {
     private val referer: String = "https://witanime.site/"
     override val homeUrl: String = "https://witanime.site/"
 
-    /** The site's own search page, and one show link out of it. */
+    /**
+     * Every show link on the search page, as [href, text] pairs.
+     *
+     * One link was the bug: on a search page with no result, the first /anime/ link
+     * is a sidebar or popular-show link, and taking it made Frieren the show for
+     * Outlaw Star, Case Closed and the HUNTER x HUNTER pilot. Scored now.
+     */
     private const val SHOW_JS =
-        "(function(){var a=document.querySelector(\"a[href*='/anime/']\");" +
-            "return a? a.getAttribute('href')+'|'+a.textContent.trim():''})()"
+        "(function(){var o=[];document.querySelectorAll(\"a[href*='/anime/']\").forEach(function(a){" +
+            "o.push([a.getAttribute('href')||'',(a.textContent||'').replace(/\\s+/g,' ').trim().slice(0,120)])});" +
+            "return JSON.stringify(o)})()"
 
     /** Every watch link on a show page, as a JSON array of addresses. */
     private const val EPISODES_JS =
@@ -36,7 +43,10 @@ object WitanimeSource : StreamSource {
 
     private val WATCH_NUMBER = Regex("""/watch/[^/]+/(\d+)""")
 
-    private val SHOW_LINK = Regex("""href="[^"]*?/anime/([^"?#]+)"""")
+    private val SHOW_LINK_ANCHOR = Regex(
+        """<a\b[^>]*href="([^"]*?/anime/[^"]*)"[^>]*>(.*?)</a>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
 
     private val WATCH_HREF = Regex("""href="([^"]*/watch/[^"]*)"""")
 
@@ -129,33 +139,23 @@ object WitanimeSource : StreamSource {
             val url = searchUrl(title)
             // Plain HTTP with the clearance first: it is the same page the browser would
             // render, without rendering it. The browser stays as the fallback.
-            val plain = parseShowLink(runCatching { page(context, url) }.getOrNull())
-            if (plain != null) {
+            val fromHttp = chooseShow(parseCandidates(runCatching { page(context, url) }.getOrNull()), titles)
+            if (fromHttp != null) {
                 lastDecline = null
-                NetLog.note("witanime: found " + plain + " (http)")
-                return@withContext SourceShow(
-                    id = plain,
-                    title = title,
-                    cover = "",
-                    episodes = 0,
-                    year = 0
-                )
+                NetLog.note("witanime: found " + fromHttp.id + " for " + title + " (http)")
+                return@withContext fromHttp
             }
             val answer = runCatching { BrowserFetch.outcome(context, url, SHOW_JS, 25_000L) }.getOrNull()
             lastDecline = declineOf(answer)
             val raw = (answer as? Clearance.Outcome.Loaded)?.body
             if (raw.isNullOrBlank()) continue
-            val slug = raw.substringBefore('|').trim()
-            if (slug.isEmpty()) continue
-            val shown = raw.substringAfter('|', "").trim()
-            NetLog.note("witanime: found " + slug)
-            return@withContext SourceShow(
-                id = slug,
-                title = shown.ifEmpty { title },
-                cover = "",
-                episodes = 0,
-                year = 0
-            )
+            val fromBrowser = chooseShow(parseCandidates(raw), titles)
+            if (fromBrowser == null) {
+                NetLog.note("witanime: no link on the search page names " + title)
+                continue
+            }
+            NetLog.note("witanime: found " + fromBrowser.id + " for " + title)
+            return@withContext fromBrowser
         }
         NetLog.note("witanime: no show found for the names given")
         null
@@ -191,11 +191,57 @@ object WitanimeSource : StreamSource {
         rows
     }
 
-    /** The first show link in a search page: the site's own slug for the show. */
-    internal fun parseShowLink(html: String?): String? {
-        if (html.isNullOrBlank()) return null
-        val match = SHOW_LINK.find(html) ?: return null
-        return match.groupValues[1].trim('/').takeIf { it.isNotEmpty() }
+    /**
+     * Every show a search page links to, with the title the link prints.
+     *
+     * A search page carries its results and, beside them, links to popular shows. Taking the
+     * first link took a sidebar entry as the answer, which is how every show became Frieren.
+     */
+    internal fun parseCandidates(payload: String?): List<SourceShow> {
+        if (payload.isNullOrBlank()) return emptyList()
+        val found = LinkedHashMap<String, String>()
+        if (payload.trimStart().startsWith("[")) {
+            val array = runCatching { org.json.JSONArray(payload.trim()) }.getOrNull()
+                ?: return emptyList()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONArray(index) ?: continue
+                val slug = showSlug(item.optString(0)) ?: continue
+                found.putIfAbsent(slug, item.optString(1).trim())
+            }
+        } else {
+            for (match in SHOW_LINK_ANCHOR.findAll(payload)) {
+                val slug = showSlug(match.groupValues[1]) ?: continue
+                val title = match.groupValues[2].replace(Regex("<[^>]*>"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                found.putIfAbsent(slug, title)
+            }
+        }
+        return found.map { SourceShow(it.key, it.value, "", 0, 0) }
+    }
+
+    private fun showSlug(href: String): String? {
+        if (!href.contains("/anime/")) return null
+        val slug = href.substringAfter("/anime/").substringBefore('/').substringBefore('?')
+            .substringBefore('#').trim()
+        return slug.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Which candidate is this show: the identity rule first, then a name that literally
+     * contains the searched one. A link that names neither is not the show, and no show is
+     * better than another show.
+     */
+    internal fun chooseShow(candidates: List<SourceShow>, titles: List<String>): SourceShow? {
+        if (candidates.isEmpty()) return null
+        Streams.pick(candidates, titles)?.let { return it }
+        val wanted = titles.map { Catalogue.normalised(it) }.filter { it.length > 3 }
+        if (wanted.isEmpty()) return null
+        return candidates
+            .filter { candidate ->
+                val here = Catalogue.normalised(candidate.title)
+                here.isNotEmpty() && wanted.any { it.contains(here) || here.contains(it) }
+            }
+            .minByOrNull { it.title.length }
     }
 
     /**

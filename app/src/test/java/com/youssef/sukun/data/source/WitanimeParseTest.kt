@@ -7,20 +7,30 @@ import org.junit.Test
 class WitanimeParseTest {
 
     @Test
-    fun theShowLinkComesOutOfAPlainSearchPage() {
+    fun theShowIsChosenOutOfAPlainSearchPage() {
         val html = """
             <html><head><title>نتائج البحث</title></head><body>
             <a href="https://witanime.site/">الرئيسية</a>
             <a href="https://witanime.site/anime/black-clover-2nd-season">Black Clover</a>
             </body></html>
         """.trimIndent()
-        assertEquals("black-clover-2nd-season", WitanimeSource.parseShowLink(html))
+        val chosen = WitanimeSource.chooseShow(
+            WitanimeSource.parseCandidates(html),
+            listOf("Black Clover")
+        )
+        assertEquals("black-clover-2nd-season", chosen?.id)
     }
 
     @Test
-    fun aPageWithNoShowLinkSaysSo() {
-        assertEquals(null, WitanimeSource.parseShowLink("<a href=\"/\">home</a>"))
-        assertEquals(null, WitanimeSource.parseShowLink(null))
+    fun aPageThatNamesNoShowSaysSo() {
+        assertEquals(
+            null,
+            WitanimeSource.chooseShow(
+                WitanimeSource.parseCandidates("<a href=\"/\">home</a>"),
+                listOf("Black Clover")
+            )
+        )
+        assertEquals(null, WitanimeSource.chooseShow(WitanimeSource.parseCandidates(null), listOf("Black Clover")))
     }
 
     @Test

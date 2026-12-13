@@ -32,6 +32,15 @@ object EpisodeListCache {
     /** The shows kept: enough for the ones he actually opens, and bounded on disk. */
     private const val LIMIT = 150
 
+    /**
+     * The shape of a stored list. Bumped when a stored list can no longer be trusted.
+     *
+     * 2: before this, a show whose witanime search page named no result was stored under the
+     * first show link on that page, which was usually Frieren. Those entries are still on his
+     * phone and fixing the lookup would not have touched them, so they are dropped on read.
+     */
+    private const val VERSION = 2
+
     private var loaded = false
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -55,11 +64,22 @@ object EpisodeListCache {
      */
     fun wins(held: Int, arriving: Int): Boolean = arriving >= held
 
+    /**
+     * Whether an arriving list may replace the one held, which is not only about size.
+     *
+     * A held list that belongs to a different show is not a fuller list, it is the wrong one:
+     * Frieren's 28 rows were kept for every show they were misfiled under, and no correct list
+     * of two rows could ever displace them. A different show always loses.
+     */
+    fun wins(held: Entry, arriving: Entry): Boolean =
+        !held.showTitle.equals(arriving.showTitle, ignoreCase = true) ||
+            arriving.rows.size >= held.rows.size
+
     @Synchronized
     fun put(context: Context, entry: Entry) {
         load(context)
         val held = entries[entry.showKey]
-        if (held != null && !wins(held.rows.size, entry.rows.size)) {
+        if (held != null && !wins(held, entry)) {
             // A list only wins when it is at least as complete as the one already held. A
             // short capture must never overwrite a fuller one, or a single bad read becomes
             // the truth for that show until something longer comes along.
@@ -93,6 +113,8 @@ object EpisodeListCache {
             val array = JSONArray(raw)
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
+                // A list written by an older build is not trusted: it may be another show's.
+                if (item.optInt("v", 1) < VERSION) continue
                 val key = item.optString("k")
                 if (key.isEmpty()) continue
                 val titles = item.optJSONArray("t")?.let { list ->
@@ -130,6 +152,7 @@ object EpisodeListCache {
             entries.values.forEach { entry ->
                 array.put(
                     JSONObject().apply {
+                        put("v", VERSION)
                         put("k", entry.showKey)
                         put("s", entry.sourceId)
                         put("si", entry.showId)
