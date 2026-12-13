@@ -245,12 +245,21 @@ object BlkomSource : StreamSource {
             return null
         }
         if (readable(second.body)) return second.body
-        val answer = runCatching { BrowserFetch.outcome(context, url, script, 25_000L) }.getOrNull()
+        val answer = runCatching {
+            BrowserFetch.outcome(context, url, script, 25_000L, reloadOnChallenge = true)
+        }.getOrNull()
         val body = (answer as? Clearance.Outcome.Loaded)?.body
-        if (!body.isNullOrBlank()) {
+        if (!body.isNullOrBlank() && !looksChallenged(body)) {
             lastDecline = null
             NetLog.note("blkom: read in the browser")
             return body
+        }
+        // A challenge page read as a page is the worst answer of all: it parses as an empty
+        // list and looks like a source that has nothing. It is named for what it is instead.
+        if (!body.isNullOrBlank()) {
+            lastDecline = "challenged"
+            NetLog.note("blkom: the browser is still on the challenge page")
+            return null
         }
         lastDecline = declineOf(answer)
         NetLog.note("blkom: " + (lastDecline ?: "nothing") + " for " + url)
@@ -260,12 +269,29 @@ object BlkomSource : StreamSource {
     /** The clearance is per host and survives the request, so it is earned once. */
     private suspend fun earnClearance(context: android.content.Context) {
         if (BrowserFetch.cookies(HOST).contains(Clearance.COOKIE)) return
-        runCatching {
-            BrowserFetch.outcome(context, HOST + "/", "(function(){return document.title})()", 30_000L)
-        }
+        // The clearance is the one page of this site that must be a real browser, and it is
+        // the step that failed for him while witanime's own clearance worked in the same
+        // build. It gets the longest window, one reload, and its outcome is reported with the
+        // reason it ended as it did instead of a bare "missing".
+        val answer = runCatching {
+            BrowserFetch.outcome(
+                context,
+                HOST + "/",
+                "(function(){return document.title})()",
+                45_000L,
+                reloadOnChallenge = true
+            )
+        }.getOrNull()
+        val earned = BrowserFetch.cookies(HOST).contains(Clearance.COOKIE)
         NetLog.note(
-            "blkom: clearance " +
-                if (BrowserFetch.cookies(HOST).contains(Clearance.COOKIE)) "earned" else "missing"
+            "blkom: clearance " + (if (earned) "earned" else "missing") + " (" + when (answer) {
+                null -> "no answer"
+                is Clearance.Outcome.Loaded -> "page loaded"
+                is Clearance.Outcome.Challenged -> "still challenged"
+                Clearance.Outcome.Empty -> "empty page"
+                Clearance.Outcome.TimedOut -> "timed out"
+                is Clearance.Outcome.Failed -> "failed: " + answer.reason
+            } + ")"
         )
     }
 
