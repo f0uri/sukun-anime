@@ -25,6 +25,15 @@ object Streams {
      */
     private const val PER_SOURCE_MS = 45000L
 
+    /**
+     * True when the last walk refused a list because its length could not be this entry's.
+     * The screen needs it even when every source was refused, which is the case where the
+     * walk has no listing to hand back and the reason would otherwise vanish.
+     */
+    @Volatile
+    var lastRefused: Boolean = false
+        private set
+
     /** The episode rows a title has, from the first source in this chain that has them. */
     data class EpisodeListing(
         val sourceId: String,
@@ -35,7 +44,13 @@ object Streams {
          * page shows. A shorter list from another source is not the same thing as the right
          * list, and the screen says so instead of letting nine rows look like the truth.
          */
-        val declined: String? = null
+        val declined: String? = null,
+        /**
+         * True when a source did answer and its answer was refused because it could not be
+         * this entry's list. The screen says that in its own words: it is not the same as a
+         * source having nothing.
+         */
+        val refused: Boolean = false
     ) {
         val showTitle: String get() = show.title
     }
@@ -48,7 +63,7 @@ object Streams {
     suspend fun episodeList(
         title: String,
         chain: List<StreamSource> = Sources.animeSources
-    ): EpisodeListing? = episodeList(listOf(title), chain)
+    ): EpisodeListing? = episodeList(listOf(title), null, chain)
 
     /**
      * The same walk, matched against every name we hold for a show.
@@ -59,9 +74,12 @@ object Streams {
      */
     suspend fun episodeList(
         titles: List<String>,
+        knownCount: Int? = null,
         chain: List<StreamSource> = Sources.animeSources
     ): EpisodeListing? {
         var declined: String? = null
+        var refused = false
+        lastRefused = false
         for (source in chain) {
             val listing = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching {
@@ -73,15 +91,26 @@ object Streams {
                         pick(source.catalogue(), titles) ?: return@runCatching null
                     }
                     val episodes = source.episodes(show).sortedBy { it.number }
-                    if (episodes.isEmpty()) null
-                    else EpisodeListing(source.id, show, episodes)
+                    if (episodes.isEmpty()) {
+                        null
+                    } else if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
+                        // A list that cannot be this entry's list is refused here, before any
+                        // screen sees it, so a fast source cannot win by answering wrong.
+                        com.youssef.sukun.data.net.NetLog.note(
+                            "episodes " + source.id + ": refused " + episodes.size +
+                                " rows for " + knownCount
+                        )
+                        refused = true
+                        lastRefused = true
+                        null
+                    } else EpisodeListing(source.id, show, episodes)
                 }.getOrNull()
             }
             if (listing != null) {
                 com.youssef.sukun.data.net.NetLog.note(
                     "episodes " + source.id + ": " + listing.episodes.size + " rows"
                 )
-                return listing.copy(declined = declined)
+                return listing.copy(declined = declined, refused = refused)
             }
             source.lastDecline?.let { declined = source.id + "|" + it }
             com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
