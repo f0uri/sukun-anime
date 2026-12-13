@@ -515,6 +515,12 @@ fun AnimeRadarApp() {
                     selectedAnimeId = null
                     navController.navigate("player") { launchSingleTop = true }
                 },
+                onBrowserFallback = { title ->
+                    // The last resort of the same chain: witanime inside the browser view.
+                    fallbackTitle = title
+                    selectedAnimeId = null
+                    navController.navigate("watch") { launchSingleTop = true }
+                },
                 onDismiss = { selectedAnimeId = null },
                 onAnimeClick = { selectedAnimeId = it }
             )
