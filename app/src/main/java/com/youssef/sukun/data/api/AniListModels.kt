@@ -45,23 +45,7 @@ data class AniListMedia(
     val updatedAt: Long? = null,
     val isAdult: Boolean = false,
     /** What AniList itself says this entry is next to, and how. */
-    val relations: AniListRelations? = null
-)
-
-@Serializable
-data class AniListRelations(
-    val edges: List<AniListRelationEdge>? = null
-)
-
-/**
- * One relation, with just enough of the other entry to place it: its id, its format and
- * its year. The relation type is what says whether it is the next part of the same run
- * (PREQUEL, SEQUEL) or a side story that is its own thing (SIDE_STORY, ALTERNATIVE).
- */
-@Serializable
-data class AniListRelationEdge(
-    val relationType: String? = null,
-    val node: AniListMedia? = null
+    val relations: AniListRelationConnection? = null
 )
 
 @Serializable
@@ -246,7 +230,10 @@ data class AniListCharacterConnection(
 data class AniListRelationNode(
     val id: Int,
     val title: AniListTitle? = null,
-    val coverImage: AniListImage? = null
+    val coverImage: AniListImage? = null,
+    /** A film, a TV run, an OVA: what the related entry is. */
+    val format: String? = null,
+    val seasonYear: Int? = null
 )
 
 @Serializable
