@@ -198,13 +198,28 @@ object Streams {
         titles: List<String>,
         episode: Int
     ): ResolvedStream? {
+        // Every step that ends the attempt says so. A source that does not know the title
+        // makes no request at all, and without this line it left no trace anywhere - which is
+        // how a whole source went missing from a Diagnostics paste.
         val show = if (source.browserOnly) {
-            source.showFor(titles) ?: return null
+            source.showFor(titles)
         } else {
-            pick(source.catalogue(), titles) ?: return null
+            pick(source.catalogue(), titles)
         }
-        val wanted = source.episodes(show).firstOrNull { it.number == episode } ?: return null
-        val stream = source.stream(show, wanted) ?: return null
+        if (show == null) {
+            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": no show for these titles")
+            return null
+        }
+        val wanted = source.episodes(show).firstOrNull { it.number == episode }
+        if (wanted == null) {
+            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": no episode " + episode)
+            return null
+        }
+        val stream = source.stream(show, wanted)
+        if (stream == null) {
+            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": no stream")
+            return null
+        }
         return ResolvedStream(stream.url, stream.hls, stream.quality, source.id, show.title)
     }
 

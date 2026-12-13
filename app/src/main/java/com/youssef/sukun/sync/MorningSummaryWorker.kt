@@ -39,7 +39,7 @@ class MorningSummaryWorker(
             val timezone = prefs.getString("timezone", "Asia/Tokyo") ?: "Asia/Tokyo"
 
             val database = AnimeDatabase.getDatabase(applicationContext)
-            val httpClient = OkHttpClient.Builder().build()
+            val httpClient = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns).build()
             val repository = AnimeRepository(
                 database,
                 AniListApiClient(httpClient),

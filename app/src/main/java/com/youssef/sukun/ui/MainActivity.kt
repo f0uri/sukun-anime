@@ -129,7 +129,7 @@ fun AnimeRadarApp() {
 
     // Create dependencies
     val database = remember { AnimeDatabase.getDatabase(context) }
-    val httpClient = remember { OkHttpClient.Builder().build() }
+    val httpClient = remember { OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns).build() }
     val anilistClient = remember { AniListApiClient(httpClient) }
     val jikanClient = remember { JikanApiClient(httpClient) }
     val repository = remember { AnimeRepository(database, anilistClient, jikanClient, context = context) }

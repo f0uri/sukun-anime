@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 object ResolverClient {
 
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .callTimeout(45, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)

@@ -58,7 +58,7 @@ class AkwamSource(private val context: Context) : StreamSource {
     }
 
     /** A plain client with a normal user agent: no media trust store is involved here. */
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         // A call that never returns would leave the screen waiting with no exception, so
         // the whole call has a ceiling of its own, not just each read.
         .callTimeout(20, TimeUnit.SECONDS)
