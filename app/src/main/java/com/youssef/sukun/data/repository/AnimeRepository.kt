@@ -102,14 +102,22 @@ class AnimeRepository(
     // also cached in Room, so tapping any visible anime opens its details
     // from the DB even when the network then fails (slow connection /
     // AniList rate limit) instead of a full error screen.
+    /**
+     * Upcoming anime appears nowhere in the app. Every list that comes back from
+     * AniList passes through here before a screen or the cache sees it.
+     */
+    private fun List<AnimeEntity>.releasedOnly(): List<AnimeEntity> =
+        filter { it.status != "NOT_YET_RELEASED" }
+
     private suspend fun cacheList(result: Result<List<AnimeEntity>>): Result<List<AnimeEntity>> {
-        result.getOrNull()?.let { rememberAll(it) }
+        val released = result.map { it.releasedOnly() }
+        released.getOrNull()?.let { rememberAll(it) }
         try {
-            result.getOrNull()?.let { if (it.isNotEmpty()) animeDao.insertAll(it) }
+            released.getOrNull()?.let { if (it.isNotEmpty()) animeDao.insertAll(it) }
         } catch (e: Exception) {
             // Caching is best-effort; never fail the load over it.
         }
-        return result
+        return released
     }
 
     suspend fun getHomeAiringTrending(page: Int = 1): Result<List<AnimeEntity>> =
@@ -211,6 +219,7 @@ class AnimeRepository(
     /** Browse: one page of the huge library (popularity order, optional season). */
     suspend fun getBrowsePage(page: Int, season: String?, seasonYear: Int?): Result<com.youssef.sukun.data.api.BrowsePageResult> {
         val result = anilistClient.getBrowsePage(page, season, seasonYear)
+            .map { it.copy(items = it.items.releasedOnly()) }
         result.getOrNull()?.items?.let { rememberAll(it) }
         try {
             result.getOrNull()?.items?.let {
@@ -242,7 +251,7 @@ class AnimeRepository(
     suspend fun getSurpriseAnime(): Result<AnimeEntity?> {
         val page = (1..5).random()
         val result = anilistClient.getTrendingPage(page).mapCatching { list ->
-            list.randomOrNull() ?: throw Exception("لا توجد نتائج")
+            list.releasedOnly().randomOrNull() ?: throw Exception("لا توجد نتائج")
         }
         result.getOrNull()?.let { remember(it) }
         try {

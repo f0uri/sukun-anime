@@ -19,7 +19,7 @@ data class AnimeFilter(
 )
 
 /** Home grid categories (chips above the endless grid). */
-enum class HomeCategory { ALL, AIRING, UPCOMING, TOP }
+enum class HomeCategory { ALL, AIRING, TOP }
 
 class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
 
@@ -135,8 +135,6 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
         HomeCategory.ALL -> repository.getBrowsePage(page, null, null)
             .map { it.items to it.hasNextPage }
         HomeCategory.AIRING -> repository.getHomeAiringTrending(page)
-            .map { it to it.isNotEmpty() }
-        HomeCategory.UPCOMING -> repository.getHomeUpcoming(page)
             .map { it to it.isNotEmpty() }
         HomeCategory.TOP -> repository.getHomeTopScored(page)
             .map { it to it.isNotEmpty() }
