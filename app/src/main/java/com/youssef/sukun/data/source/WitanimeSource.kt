@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 object WitanimeSource : StreamSource {
 
     override val id: String = "witanime"
+    override val label: String = "Witanime"
+    override val browserOnly: Boolean = true
     override val referer: String = "https://witanime.site/"
     override val homeUrl: String = "https://witanime.site/"
 

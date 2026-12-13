@@ -79,6 +79,7 @@ import com.youssef.sukun.ui.library.LibraryViewModel
 import com.youssef.sukun.ui.schedule.ScheduleScreen
 import com.youssef.sukun.ui.schedule.ScheduleViewModel
 import com.youssef.sukun.ui.settings.SettingsScreen
+import com.youssef.sukun.ui.watch.BrowseScreen
 import com.youssef.sukun.ui.watch.Playback
 import com.youssef.sukun.ui.watch.PlayerScreen
 import com.youssef.sukun.ui.watch.WatchScreen
@@ -209,7 +210,7 @@ fun AnimeRadarApp() {
     // Hide tab bar on the settings screen and on Browse (full screen,
     // closed with its back arrow). The 3 tabs stay exactly as they are.
     val showTabBar = currentRoute != "settings" && currentRoute != "browse" &&
-        currentRoute != "watch" && currentRoute != "player"
+        currentRoute != "watch" && currentRoute != "player" && currentRoute != "catalog"
 
     // Layout direction follows the app language — RTL for Arabic, LTR
     // for English — not the phone's system language, otherwise Arabic
@@ -320,6 +321,14 @@ fun AnimeRadarApp() {
                     }
 
                     // Huge library: full screen, NOT a 4th tab.
+                    composable("catalog") {
+                        BrowseScreen(
+                            onPlay = { navController.navigate("player") { launchSingleTop = true } },
+                            onOpenBrowser = {
+                                navController.navigate("watch") { launchSingleTop = true }
+                            }
+                        )
+                    }
                     composable("watch") {
                         WatchScreen(
                             initialQuery = null,
@@ -344,7 +353,7 @@ fun AnimeRadarApp() {
 
                 if (showTabBar) {
                     androidx.compose.material3.Surface(
-                        onClick = { navController.navigate("watch") { launchSingleTop = true } },
+                        onClick = { navController.navigate("catalog") { launchSingleTop = true } },
                         shape = RoundedCornerShape(999.dp),
                         color = colors.acc,
                         modifier = Modifier

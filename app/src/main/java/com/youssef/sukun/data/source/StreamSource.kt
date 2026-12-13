@@ -1,35 +1,64 @@
 package com.youssef.sukun.data.source
 
+/** One title in a source's catalogue. */
+data class SourceShow(
+    val id: String,
+    val title: String,
+    val cover: String,
+    val episodes: Int,
+    val year: Int
+)
+
+/** One episode of a title. [key] is what the source needs to ask for the stream. */
+data class SourceEpisode(
+    val number: Int,
+    val title: String,
+    val key: String
+)
+
+/** A playable address. [hls] tells the player which extractor to use. */
+data class SourceStream(val url: String, val hls: Boolean)
+
 /**
- * Where an episode comes from. The player only ever sees a resolved MP4, so a second site
- * is added by writing another implementation of this and listing it in [Sources]; nothing
- * in the player or the watch screen changes.
+ * Where episodes come from. The player only ever receives a [SourceStream], so a site is
+ * added by writing one implementation and listing it in [Sources]; nothing in the player
+ * or in the browsing screen changes.
+ *
+ * A source is either an API source, which lists its own catalogue and hands back a direct
+ * address, or a browser source, which only works inside the WebView and answers with a
+ * frame the app resolves itself.
  */
 interface StreamSource {
 
-    /** Stable id, used by the cache and by the settings row that will pick a source. */
     val id: String
 
-    /** What the site wants to see as the referer on the request that yields the file. */
-    val referer: String
+    /** What the source picker shows. */
+    val label: String
 
-    /** The catalogue entry point, opened in the browser view. */
-    val homeUrl: String
+    /** True when the catalogue exists only inside the browser view. */
+    val browserOnly: Boolean
 
-    /** The site's own search page for a title. */
-    fun searchUrl(query: String): String
+    suspend fun catalogue(): List<SourceShow> = emptyList()
 
-    /** A frame the app must resolve itself instead of letting the browser load it. */
-    fun isStreamFrame(url: String): Boolean
+    suspend fun episodes(show: SourceShow): List<SourceEpisode> = emptyList()
 
-    /** The MP4 behind a frame, or null when the host answered with something else. */
-    suspend fun resolve(embedUrl: String): String?
+    suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+
+    // Browser sources only.
+
+    val homeUrl: String get() = ""
+
+    fun searchUrl(query: String): String = homeUrl
+
+    fun isStreamFrame(url: String): Boolean = false
+
+    suspend fun resolve(embedUrl: String): String? = null
 }
 
 object Sources {
 
-    /** The one source that ships today. A movie source is added to this list later. */
-    val all: List<StreamSource> = listOf(WitanimeSource)
+    /** Order matters: the first source that answers wins, and the default is the first. */
+    val all: List<StreamSource> = listOf(SnoanimeSource, Anime4upSource, WitanimeSource)
 
     val default: StreamSource get() = all.first()
 

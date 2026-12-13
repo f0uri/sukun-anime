@@ -1,0 +1,95 @@
+package com.youssef.sukun.data.source
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * snoanime.net. Plain HTTP: no browser, no referer, no cookie. Its proxy answers the whole
+ * catalogue in one response and one episode's address at a time, and the address it hands
+ * back is the only one to use: older titles live on a different path than new ones.
+ */
+object SnoanimeSource : StreamSource {
+
+    override val id: String = "snoanime"
+    override val label: String = "SnoAnime"
+    override val browserOnly: Boolean = false
+
+    private const val BASE = "https://snoanime.net"
+    private const val API = "$BASE/api/anime_proxy.php"
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    override suspend fun catalogue(): List<SourceShow> = withContext(Dispatchers.IO) {
+        val body = get("$API?action=list") ?: return@withContext emptyList()
+        val array = runCatching { JSONArray(body) }.getOrNull() ?: return@withContext emptyList()
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("id")
+            if (id.isEmpty()) return@mapNotNull null
+            SourceShow(
+                id = id,
+                title = item.optString("title"),
+                cover = absolute(item.optString("cover")),
+                episodes = item.optInt("eps", 0).let { if (it > 0) it else item.optInt("episode_count", 0) },
+                year = item.optInt("year", 0)
+            )
+        }
+    }
+
+    override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
+        val body = get("$API?action=detail&id=${show.id}&vr=2") ?: return@withContext emptyList()
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext emptyList()
+        val array = json.optJSONArray("episodes") ?: return@withContext emptyList()
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val number = item.optInt("num", index + 1)
+            SourceEpisode(
+                number = number,
+                title = item.optString("title").ifEmpty { "الحلقة $number" },
+                key = item.optString("epKey").ifEmpty { number.toString() }
+            )
+        }
+    }
+
+    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
+        withContext(Dispatchers.IO) {
+            val body = get("$API?action=episode_sources&id=${show.id}&ep=${episode.key}&vr=2")
+                ?: return@withContext null
+            // A missing episode answers with a bare [] and a 200, not an object.
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+            val sources = json.optJSONArray("sources") ?: return@withContext null
+            var best: String? = null
+            var fallback: String? = null
+            for (index in 0 until sources.length()) {
+                val item = sources.optJSONObject(index) ?: continue
+                val url = item.optString("url")
+                if (url.isEmpty()) continue
+                when (item.optString("quality").uppercase()) {
+                    "HD" -> best = url
+                    else -> fallback = url
+                }
+            }
+            val url = best ?: fallback ?: json.optString("download").takeIf { it.isNotEmpty() }
+            url?.let { SourceStream(it, hls = it.contains(".m3u8")) }
+        }
+
+    private fun absolute(path: String): String = when {
+        path.isEmpty() -> ""
+        path.startsWith("http") -> path
+        else -> BASE + path
+    }
+
+    private fun get(url: String): String? = runCatching {
+        client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+}
