@@ -117,8 +117,11 @@ object ShowGraph {
         format = media.format.orEmpty(),
         seasonYear = media.seasonYear,
         edges = media.relations?.edges.orEmpty().mapNotNull { edge ->
-            val node = edge.node ?: return@mapNotNull null
-            val type = edge.relationType ?: return@mapNotNull null
+            // The API's own edge type allows a null edge, so one bad entry is skipped
+            // rather than failing the whole group.
+            val item = edge ?: return@mapNotNull null
+            val node = item.node ?: return@mapNotNull null
+            val type = item.relationType ?: return@mapNotNull null
             ShowEdge(
                 type = type,
                 targetId = node.id,
