@@ -152,4 +152,6 @@ dependencies {
 
     // Tests that must pass before a release: the filters and the films load, no network.
     testImplementation("junit:junit:4.13.2")
+    // The real org.json, so the snapshot parser can be tested off the device.
+    testImplementation("org.json:json:20240303")
 }
