@@ -49,9 +49,26 @@ object EpisodeListCache {
         return entries.values.toList()
     }
 
+    /**
+     * Whether a list that just arrived may replace the one already held: only when it is at
+     * least as complete. A single short capture must never become the truth for a show.
+     */
+    fun wins(held: Int, arriving: Int): Boolean = arriving >= held
+
     @Synchronized
     fun put(context: Context, entry: Entry) {
         load(context)
+        val held = entries[entry.showKey]
+        if (held != null && !wins(held.rows.size, entry.rows.size)) {
+            // A list only wins when it is at least as complete as the one already held. A
+            // short capture must never overwrite a fuller one, or a single bad read becomes
+            // the truth for that show until something longer comes along.
+            com.youssef.sukun.data.net.NetLog.note(
+                "lists " + entry.showKey + ": kept " + held.rows.size +
+                    " rows, ignored " + entry.rows.size
+            )
+            return
+        }
         entries.remove(entry.showKey)
         entries[entry.showKey] = entry
         while (entries.size > LIMIT) {

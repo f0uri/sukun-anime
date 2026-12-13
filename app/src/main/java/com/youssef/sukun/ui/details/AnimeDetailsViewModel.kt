@@ -213,10 +213,13 @@ class AnimeDetailsViewModel(
             )
             _episodes.value = kept.rows
             _episodesLoading.value = false
-            return
+            // Shown at once, and still refreshed below: a list held on disk is a starting
+            // point, not the answer, or an incomplete capture would be the truth forever.
+        } else {
+            _episodes.value =
+                com.youssef.sukun.data.source.EpisodeRows.build(episodeCount, emptyList())
+            _episodesLoading.value = episodeCount <= 0
         }
-        _episodes.value = com.youssef.sukun.data.source.EpisodeRows.build(episodeCount, emptyList())
-        _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
             // The resolver first, as an addition: a non-ok answer is a reason to fall back to
@@ -228,7 +231,8 @@ class AnimeDetailsViewModel(
                     if (episodeCount > 0) episodeCount else 24
                 )
                 val rows = resolved?.first.orEmpty()
-                if (rows.isNotEmpty()) {
+                val heldRows = kept?.rows?.size ?: 0
+                if (rows.isNotEmpty() && rows.size >= heldRows) {
                     val episodes = rows.map { (number, label) ->
                         com.youssef.sukun.data.source.SourceEpisode(
                             number = number,
@@ -357,11 +361,28 @@ class AnimeDetailsViewModel(
                     )
                 }
             } else null
-            val resolved = fromResolver
-                ?: (if (known != null && known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID) {
+            val fromRow =
+                if (known != null && known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID) {
                     com.youssef.sukun.data.source.Streams.playFrom(known, number)
-                } else null)
+                } else null
+            val resolved = fromResolver
+                ?: fromRow
                 ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
+            // One Diagnostics line per tap: which source listed the row, which episode key it
+            // carries, which step answered or died. It is the only way a phone can tell us.
+            val step = when {
+                fromResolver != null -> "resolver"
+                fromRow != null -> "row:" + known?.sourceId
+                resolved != null -> "search"
+                else -> "none"
+            }
+            com.youssef.sukun.data.net.NetLog.note(
+                "tap ep=" + number +
+                    " row=" + (known?.sourceId ?: "none") +
+                    " key=" + (known?.episodes?.firstOrNull { it.number == number }?.key?.take(48) ?: "-") +
+                    " step=" + step +
+                    " -> " + (resolved?.url?.take(60) ?: "failed")
+            )
             _playingEpisode.value = null
             if (resolved == null) {
                 // Nothing in the chain has this episode. The answer is one line of our own
