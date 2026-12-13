@@ -134,25 +134,11 @@ object Anime4upSource : StreamSource {
 
     override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
         withContext(Dispatchers.IO) {
-            val detail = get("$BASE/data/details/${episode.key}.json") ?: return@withContext null
-            val json = runCatching { JSONObject(detail) }.getOrNull() ?: return@withContext null
-            val servers = mutableListOf<JSONObject>()
-            val episodes = json.optJSONArray("episodes")
-            if (episodes != null) {
-                for (index in 0 until episodes.length()) {
-                    val item = episodes.optJSONObject(index) ?: continue
-                    item.optJSONArray("watch_servers")?.let { list ->
-                        for (position in 0 until list.length()) {
-                            list.optJSONObject(position)?.let { servers.add(it) }
-                        }
-                    }
-                }
-            }
-            json.optJSONArray("watch_servers")?.let { list ->
-                for (position in 0 until list.length()) {
-                    list.optJSONObject(position)?.let { servers.add(it) }
-                }
-            }
+            // The details endpoint is the SHOW's: data/details/<showId>.json carries every
+            // episode with its own watch_servers. Asking it with an episode id answers 404,
+            // which is why every anime4up tap used to fail even though the page has a player.
+            val detail = get("$BASE/data/details/${show.id}.json") ?: return@withContext null
+            val servers = serversFor(detail, episode.key, episode.number)
             // MEGA first in the source's own list, and useless to us: skip it by name.
             for (mirror in servers) {
                 val host = mirror.optString("host")
@@ -164,6 +150,31 @@ object Anime4upSource : StreamSource {
             }
             null
         }
+
+    /**
+     * The watch servers of one episode inside a show's details, matched by the episode's own id
+     * and then, if that changed upstream, by its number.
+     */
+    internal fun serversFor(detail: String, episodeKey: String, number: Int): List<JSONObject> {
+        val json = runCatching { JSONObject(detail) }.getOrNull() ?: return emptyList()
+        val episodes = json.optJSONArray("episodes") ?: return emptyList()
+        var match: JSONObject? = null
+        for (index in 0 until episodes.length()) {
+            val item = episodes.optJSONObject(index) ?: continue
+            if (item.optString("id") == episodeKey) {
+                match = item
+                break
+            }
+            if (match == null && number > 0 && item.optInt("number", 0) == number) match = item
+        }
+        val found = match ?: return emptyList()
+        val list = found.optJSONArray("watch_servers") ?: return emptyList()
+        val servers = ArrayList<JSONObject>(list.length())
+        for (position in 0 until list.length()) {
+            list.optJSONObject(position)?.let { servers.add(it) }
+        }
+        return servers
+    }
 
     private suspend fun index(): List<Entry> {
         val now = System.currentTimeMillis()
