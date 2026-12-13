@@ -208,42 +208,38 @@ class AkwamSource(private val context: Context) : StreamSource {
     }
 
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
-        // The film's own page, read the way the phone's browser reads it.
+        // The film's or series' own page, read the way the phone's browser reads it.
         val fromBrowser = browserLinks(show.id)
-        if (fromBrowser.isNotEmpty()) return@withContext numbered(fromBrowser)
+        if (fromBrowser.isNotEmpty()) return@withContext AkwamEpisodeLabels.numbered(fromBrowser, show.title)
         val document = page(show.id)
-        val episodeLinks = document?.select("a[href*='/episode/']")
-            ?.map { it.absUrl("href") }
-            ?.filter { it.isNotEmpty() }
-            ?.distinct()
+        val fromPage = document?.select("a[href*='/episode/']")
+            ?.mapNotNull { anchor ->
+                val url = anchor.absUrl("href")
+                if (url.isEmpty()) null else PageLink(url, anchor.text())
+            }
             .orEmpty()
-        if (episodeLinks.isNotEmpty()) return@withContext numbered(episodeLinks)
+        if (fromPage.isNotEmpty()) return@withContext AkwamEpisodeLabels.numbered(fromPage, show.title)
         val watch = document?.select("a[href*='/watch/']")?.firstOrNull()?.absUrl("href")
         if (!watch.isNullOrEmpty()) {
             return@withContext listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
         }
-        // Both reads came back empty: the page carries no watch link this app can use.
+        // Both reads came back empty: the page carries no link this app can use.
         emptyList()
     }
 
-    private fun numbered(links: List<String>): List<SourceEpisode> =
-        links.mapIndexed { index, link ->
-            val number = Regex("""الحلقة-(\d+)""").find(link)?.groupValues?.get(1)?.toIntOrNull()
-                ?: (index + 1)
-            SourceEpisode(number = number, title = "الحلقة $number", key = link)
-        }.sortedBy { it.number }
-
-    /** The page's own links, read inside the browser. */
-    private suspend fun browserLinks(url: String): List<String> {
+    /** The page's own links, read inside the browser: address and the text shown for it. */
+    private suspend fun browserLinks(url: String): List<PageLink> {
         val raw = runCatching { BrowserFetch.read(context, url, LINKS_JS, 25_000L) }.getOrNull()
             ?: return emptyList()
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val all = (0 until array.length()).mapNotNull { index ->
-            array.optString(index).takeIf { it.isNotEmpty() }
+            val entry = array.optString(index)
+            if (entry.isEmpty()) return@mapNotNull null
+            PageLink(entry.substringBefore('\t'), entry.substringAfter('\t', ""))
         }
-        val episodes = all.filter { it.contains("/episode/") }.distinct()
+        val episodes = all.filter { it.url.contains("/episode/") }.distinctBy { it.url }
         if (episodes.isNotEmpty()) return episodes
-        return all.filter { it.contains("/watch/") }.distinct().take(1)
+        return all.filter { it.url.contains("/watch/") }.distinctBy { it.url }.take(1)
     }
 
     /** The whole page as the browser sees it, for a watch page the plain client cannot open. */
@@ -362,6 +358,76 @@ class AkwamSource(private val context: Context) : StreamSource {
         /** The episode and watch links the page itself carries. */
         const val LINKS_JS =
             "(function(){var o=[];document.querySelectorAll(\"a[href*='/episode/'],a[href*='/watch/']\")" +
-                ".forEach(function(a){o.push(a.href)});return JSON.stringify(o);})()"
+                ".forEach(function(a){o.push(a.href+String.fromCharCode(9)+" +
+                "(a.textContent||'').replace(/\\s+/g,' ').trim())});return JSON.stringify(o);})()"
     }
+}
+
+/** One link the page itself carries: its address and the text the page shows for it. */
+internal class PageLink(val url: String, val text: String)
+
+/**
+ * How an akwam page's links become episode rows.
+ *
+ * It lives outside the source so the rules can be tested without a Context: the number and
+ * the label come from the text the page shows, and a link that names another series is not
+ * this series' episode.
+ */
+internal object AkwamEpisodeLabels {
+
+    /**
+     * The rows, numbered and labelled by the page's own text.
+     *
+     * akwam's episode links are bare ids (/episode/188), with no number in the address, so
+     * counting the rows was the only way to number them before. That labels a run by where
+     * each row happens to sit on the page, and one missing link or a page listed newest
+     * first makes every label wrong. The page shows the number beside the link: "حلقة 7 :
+     * مسلسل ...", and that is what a row is called now.
+     *
+     * The same text names the series, so a link that does not name this series is another
+     * entry's and is left out. If the page gives no number at all the run is still shown,
+     * numbered by position, and Diagnostics says so, because an unnumbered run he can watch
+     * beats an empty screen.
+     */
+    fun numbered(links: List<PageLink>, showTitle: String): List<SourceEpisode> {
+        val watchOnly = links.filter { it.url.contains("/watch/") }
+        if (watchOnly.isNotEmpty() && links.none { it.url.contains("/episode/") }) {
+            return listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watchOnly.first().url))
+        }
+        val mine = links.filter { namesSameSeries(it.text, showTitle) }.ifEmpty { links }
+        val rows = mine.mapNotNull { link ->
+            val number = NUMBER_IN_TEXT.find(link.text)?.groupValues?.get(1)?.toIntOrNull()
+                ?: NUMBER_IN_URL.find(link.url)?.groupValues?.get(1)?.toIntOrNull()
+            if (number == null) null else SourceEpisode(number, "الحلقة $number", link.url)
+        }.distinctBy { it.number }.sortedBy { it.number }
+        if (rows.isNotEmpty()) return rows
+        NetLog.note("akwam: the page carries no episode number, numbering by position")
+        return mine.mapIndexed { index, link ->
+            SourceEpisode(number = index + 1, title = "الحلقة ${index + 1}", key = link.url)
+        }
+    }
+
+    /** The page's own text names the series; a link that does not is another entry's. */
+    fun namesSameSeries(text: String, showTitle: String): Boolean {
+        val shown = nameOnly(text.substringAfter(':', text))
+        val wanted = nameOnly(showTitle)
+        if (shown.isEmpty() || wanted.isEmpty()) return false
+        return shown == wanted || shown.contains(wanted) || wanted.contains(shown)
+    }
+
+    private fun nameOnly(raw: String): String = raw
+        .replace("مسلسل", " ")
+        .replace("فيلم", " ")
+        .lowercase()
+        // The same name is written with and without the hamza, and with ة or ه.
+        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        .replace('ة', 'ه').replace('ى', 'ي').replace('\u0640', ' ')
+        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+        .trim()
+
+    /** The number the page shows beside an episode link: "حلقة 7". */
+    private val NUMBER_IN_TEXT = Regex("""(?:ال)?حلقة\s*(\d+)""")
+
+    /** The number in the address, for the older links that carry one. */
+    private val NUMBER_IN_URL = Regex("""الحلقة-(\d+)""")
 }
