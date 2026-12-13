@@ -9,6 +9,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -41,7 +43,7 @@ object BrowserFetch {
     )
 
     /** One page at a time: a WebView per read, and never two of them at once. */
-    private val gate = kotlinx.coroutines.sync.Mutex()
+    private val gate = Mutex()
 
     /** Loads [url], runs [script] when the page finishes, returns what the script answers. */
     suspend fun read(
