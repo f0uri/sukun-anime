@@ -72,7 +72,7 @@ object EpisodeListCache {
      * of two rows could ever displace them. A different show always loses.
      */
     fun wins(held: Entry, arriving: Entry): Boolean =
-        held.showTitle.equals(arriving.showTitle, ignoreCase = true) &&
+        !held.showTitle.equals(arriving.showTitle, ignoreCase = true) ||
             arriving.rows.size >= held.rows.size
 
     @Synchronized

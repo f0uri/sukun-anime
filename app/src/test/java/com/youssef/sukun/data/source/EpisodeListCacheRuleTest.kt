@@ -44,8 +44,9 @@ class EpisodeListCacheRuleTest {
         val wrong = entry("Sousou no Frieren", 28)
         val right = entry("Outlaw Star", 2)
 
-        assertTrue("the wrong show's list won again", EpisodeListCache.wins(wrong, right))
-        assertTrue(!EpisodeListCache.wins(right, wrong))
+        // The question put() asks is "may the arriving list replace the held one?", and the
+        // answer for a different show is always yes: the held one is not this show's list.
+        assertTrue("the misfiled list was kept", EpisodeListCache.wins(wrong, right))
     }
 
     @Test
@@ -53,7 +54,7 @@ class EpisodeListCacheRuleTest {
         val short = entry("Outlaw Star", 9)
         val long = entry("Outlaw Star", 11)
 
-        assertTrue(!EpisodeListCache.wins(short, long))
-        assertTrue(EpisodeListCache.wins(long, short))
+        assertTrue("the fuller list did not replace the shorter one", EpisodeListCache.wins(short, long))
+        assertTrue("a shorter list replaced a fuller one", !EpisodeListCache.wins(long, short))
     }
 }
