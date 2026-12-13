@@ -26,13 +26,31 @@ import kotlin.coroutines.resume
  */
 object BrowserFetch {
 
+    /**
+     * The page's own text, read in the browser.
+     *
+     * This is the path every source takes now: a plain client is refused on his network
+     * where the browser is not, so the request that matters is the browser's own.
+     */
+    suspend fun text(context: Context, url: String, timeoutMs: Long = 25_000L): String? = read(
+        context = context,
+        url = url,
+        script = "(function(){try{return document.body?document.body.innerText:" +
+            "document.documentElement.outerHTML}catch(e){return ''}})()",
+        timeoutMs = timeoutMs
+    )
+
+    /** One page at a time: a WebView per read, and never two of them at once. */
+    private val gate = kotlinx.coroutines.sync.Mutex()
+
     /** Loads [url], runs [script] when the page finishes, returns what the script answers. */
     suspend fun read(
         context: Context,
         url: String,
         script: String,
         timeoutMs: Long = 25_000L
-    ): String? = withContext(Dispatchers.Main) {
+    ): String? = gate.withLock {
+        withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { continuation ->
             val web = runCatching { WebView(context) }.getOrNull()
             if (web == null) {
@@ -72,6 +90,7 @@ object BrowserFetch {
             web.loadUrl(url)
             Handler(Looper.getMainLooper()).postDelayed({ finish(null) }, timeoutMs)
             continuation.invokeOnCancellation { finish(null) }
+        }
         }
     }
 

@@ -141,7 +141,7 @@ object Anime4upSource : StreamSource {
             null
         }
 
-    private fun index(): List<Entry> {
+    private suspend fun index(): List<Entry> {
         val now = System.currentTimeMillis()
         index?.let { if (now - indexAt < 10 * 60 * 1000) return it }
         val body = get("$BASE/data/search_index.json") ?: return index.orEmpty()
@@ -177,13 +177,13 @@ object Anime4upSource : StreamSource {
         .replace(Regex("""\s+"""), " ")
         .trim()
 
-    private fun playlistFrom(embedUrl: String): String? {
+    private suspend fun playlistFrom(embedUrl: String): String? {
         val body = get(embedUrl) ?: return null
         val match = Regex("""(https?://[^"'\s\\]+\.m3u8[^"'\s\\]*)""").find(body) ?: return null
         return match.groupValues[1].replace("\\/", "/")
     }
 
-    private fun masterQuality(playlistUrl: String): String {
+    private suspend fun masterQuality(playlistUrl: String): String {
         val body = get(playlistUrl) ?: return ""
         val best = Regex("""RESOLUTION=\d+x(\d+)""").findAll(body)
             .mapNotNull { it.groupValues[1].toIntOrNull() }
@@ -204,6 +204,29 @@ object Anime4upSource : StreamSource {
         episodeCache.clear()
     }
 
-    /** One request, with its status and the head of any refusal recorded in Diagnostics. */
-    private fun get(url: String): String? = Fetch.text(client, url, "anime4up")
+    /**
+     * One read: the browser's own request first, the plain client only if the browser
+     * comes back empty.
+     *
+     * A plain client is refused on his network where the phone's browser is not, which is
+     * why the episode list never arrived. The browser's read is the real one now; the plain
+     * client stays as the last resort so a page the browser cannot render still has a
+     * chance, and Diagnostics records which of the two answered.
+     */
+    private suspend fun get(url: String): String? {
+        val context = Sources.context
+        if (context != null) {
+            val fromBrowser = runCatching {
+                com.youssef.sukun.data.net.BrowserFetch.text(context, url, 25_000L)
+            }.getOrNull()
+            if (!fromBrowser.isNullOrBlank()) {
+                com.youssef.sukun.data.net.NetLog.note(
+                    "anime4up browser read: " + fromBrowser.length + " chars"
+                )
+                return fromBrowser
+            }
+            com.youssef.sukun.data.net.NetLog.note("anime4up browser read: nothing")
+        }
+        return Fetch.text(client, url, "anime4up")
+    }
 }

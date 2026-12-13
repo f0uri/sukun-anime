@@ -20,6 +20,9 @@ class AnimeRadarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // Every source reads its pages in the browser from now on.
+        com.youssef.sukun.data.source.Sources.attach(this)
+
         // A crash leaves its trace in the app's own storage instead of vanishing.
         com.youssef.sukun.util.CrashLog.install(this)
 

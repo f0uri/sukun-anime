@@ -18,7 +18,12 @@ data class ResolvedStream(
  */
 object Streams {
 
-    private const val PER_SOURCE_MS = 15000L
+    /**
+     * A source is now read in the browser, which takes longer than a plain request: the
+     * page has to load before its text is read. Fifteen seconds cut every browser read off
+     * before it could answer.
+     */
+    private const val PER_SOURCE_MS = 45000L
 
     /** The episode rows a title has, from the first source in this chain that has them. */
     data class EpisodeListing(

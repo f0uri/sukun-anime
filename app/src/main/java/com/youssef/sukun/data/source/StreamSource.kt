@@ -59,6 +59,21 @@ interface StreamSource {
 
 object Sources {
 
+    /**
+     * The application context, so a source can read a page in the browser.
+     *
+     * A plain client is refused on some networks where the browser is not, so the sources
+     * read their pages the way the phone's browser does. This is set once at start.
+     */
+    @Volatile
+    private var appContext: android.content.Context? = null
+
+    fun attach(context: android.content.Context) {
+        appContext = context.applicationContext
+    }
+
+    val context: android.content.Context? get() = appContext
+
     /** Order matters: the first source that answers wins, and the default is the first. */
     private val anime: List<StreamSource> = listOf(Anime4upSource, SnoanimeSource, WitanimeSource)
 

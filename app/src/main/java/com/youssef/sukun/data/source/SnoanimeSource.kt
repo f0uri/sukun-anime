@@ -119,6 +119,25 @@ object SnoanimeSource : StreamSource {
         listAt = 0L
     }
 
-    /** One request, with its status and the head of any refusal recorded in Diagnostics. */
-    private fun get(url: String): String? = Fetch.text(client, url, "snoanime")
+    /**
+     * One read: the browser's own request first, the plain client only if the browser
+     * comes back empty. Same rule as anime4up, because the same network refuses a plain
+     * client and not a browser.
+     */
+    private suspend fun get(url: String): String? {
+        val context = Sources.context
+        if (context != null) {
+            val fromBrowser = runCatching {
+                com.youssef.sukun.data.net.BrowserFetch.text(context, url, 25_000L)
+            }.getOrNull()
+            if (!fromBrowser.isNullOrBlank()) {
+                com.youssef.sukun.data.net.NetLog.note(
+                    "snoanime browser read: " + fromBrowser.length + " chars"
+                )
+                return fromBrowser
+            }
+            com.youssef.sukun.data.net.NetLog.note("snoanime browser read: nothing")
+        }
+        return Fetch.text(client, url, "snoanime")
+    }
 }
