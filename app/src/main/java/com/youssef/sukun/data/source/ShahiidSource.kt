@@ -39,8 +39,14 @@ object ShahiidSource : StreamSource {
 
     private const val BASE = "https://shahiid-anime.net"
 
-    /** How far into an archive a scan goes before it gives up. */
-    private const val ARCHIVE_PAGES = 12
+    /**
+     * How far into the episode archive a scan goes. The archive is deep (page 40 still
+     * answers with episodes), so an older show is reachable, just further down.
+     */
+    private const val ARCHIVE_PAGES = 40
+
+    /** How far into the show listing a scan goes. The listing is short: it 404s by page 8. */
+    private const val CATALOGUE_PAGES = 40
 
     private val client = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
@@ -55,10 +61,12 @@ object ShahiidSource : StreamSource {
         val now = System.currentTimeMillis()
         catalogueCache?.let { if (now - catalogueAt < 10 * 60 * 1000) return@withContext it }
         val shows = ArrayList<SourceShow>()
-        for (page in 1..ARCHIVE_PAGES) {
+        for (page in 1..CATALOGUE_PAGES) {
             val url = if (page == 1) "$BASE/anime/" else "$BASE/anime/page/$page/"
             val body = get(url) ?: break
             val parsed = parseShows(body)
+            // Past the last page the site answers 404 and this stops; an empty page stops it
+            // too, so the walk can never run away.
             if (parsed.isEmpty()) break
             shows.addAll(parsed)
         }
