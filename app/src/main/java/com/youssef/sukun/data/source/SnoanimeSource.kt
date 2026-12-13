@@ -51,7 +51,11 @@ object SnoanimeSource : StreamSource {
                 id = id,
                 title = item.optString("title"),
                 cover = absolute(item.optString("cover")),
-                episodes = item.optInt("eps", 0).let { if (it > 0) it else item.optInt("episode_count", 0) },
+                // Not the source's own count: it reports 0 for shows whose files serve fine
+                // (Jujutsu Kaisen S2 and Attack on Titan Final Season Part 3 both served 206),
+                // so a number from here would be a guess dressed as a fact. Rows come from the
+                // episode sources call.
+                episodes = 0,
                 year = item.optInt("year", 0)
             )
         }
