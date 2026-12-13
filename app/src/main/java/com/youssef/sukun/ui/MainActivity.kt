@@ -213,7 +213,8 @@ fun AnimeRadarApp() {
     // Hide tab bar on the settings screen and on Browse (full screen,
     // closed with its back arrow). The 3 tabs stay exactly as they are.
     val showTabBar = currentRoute != "settings" && currentRoute != "browse" &&
-        currentRoute != "watch" && currentRoute != "player" && currentRoute != "catalog"
+        currentRoute != "watch" && currentRoute != "player" && currentRoute != "catalog" &&
+        currentRoute != "downloads"
 
     // Layout direction follows the app language — RTL for Arabic, LTR
     // for English — not the phone's system language, otherwise Arabic
@@ -227,6 +228,7 @@ fun AnimeRadarApp() {
             com.youssef.sukun.data.source.Sources.registerFilms(
                 com.youssef.sukun.data.source.AkwamSource(appContext)
             )
+            com.youssef.sukun.data.download.DownloadStore.init(appContext)
             Playback.prepare(appContext)
             Playback.applyNetworkDefault(appContext)
         }
@@ -340,6 +342,9 @@ fun AnimeRadarApp() {
                             onThemeChanged = { isDark -> isDarkTheme = isDark },
                             onOpenDiagnostics = {
                                 navController.navigate("diagnostics") { launchSingleTop = true }
+                            },
+                            onOpenDownloads = {
+                                navController.navigate("downloads") { launchSingleTop = true }
                             }
                         )
                     }
@@ -347,6 +352,17 @@ fun AnimeRadarApp() {
                     // Huge library: full screen, NOT a 4th tab.
                     composable("diagnostics") {
                         DiagnosticsScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable("downloads") {
+                        com.youssef.sukun.ui.downloads.DownloadsScreen(
+                            onBack = { navController.popBackStack() },
+                            onPlay = { record ->
+                                val file = com.youssef.sukun.data.download.DownloadStore.fileFor(record)
+                                Playback.playLocal(file, record.showTitle)
+                                Playback.rememberEpisode(record.showTitle, record.episodeNumber)
+                                navController.navigate("player") { launchSingleTop = true }
+                            }
+                        )
                     }
                     composable("catalog") {
                         BrowseScreen(
@@ -488,6 +504,11 @@ fun AnimeRadarApp() {
                 repository = repository,
                 onPlay = { resolved ->
                     Playback.play(resolved.url, resolved.title, resolved.quality)
+                    selectedAnimeId = null
+                    navController.navigate("player") { launchSingleTop = true }
+                },
+                onPlayLocal = { file, name ->
+                    Playback.playLocal(file, name)
                     selectedAnimeId = null
                     navController.navigate("player") { launchSingleTop = true }
                 },
