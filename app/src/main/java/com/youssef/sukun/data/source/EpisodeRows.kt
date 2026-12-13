@@ -10,23 +10,21 @@ package com.youssef.sukun.data.source
  */
 object EpisodeRows {
 
-    fun build(count: Int, fromSource: List<SourceEpisode>): List<SourceEpisode> {
-        // A source that lists as many rows as the count knows, or more, wins outright: its
-        // rows are the ones with an address behind them. This is the case the details
-        // screen lives in now that the source hands back a show's whole episode list.
-        if (fromSource.size >= count && fromSource.isNotEmpty()) {
-            return fromSource.sortedBy { it.number }
-        }
-        // The count knows more than the source listed: keep every row the count knows about
-        // and use the source's own address wherever the two agree on the number.
-        val titled = fromSource.associateBy { it.number }
-        return (1..count).map { number ->
-            val known = titled[number]
-            SourceEpisode(
-                number = number,
-                title = known?.title?.takeIf { it.isNotBlank() } ?: ("الحلقة $number"),
-                key = known?.key.orEmpty()
-            )
-        }
-    }
+    /**
+     * The rows that have a source behind them, and nothing else.
+     *
+     * It used to fill every number up to the AniList count, with a row that had no address
+     * and could only fail when tapped. That made a complete-looking list that was entirely
+     * fake, and every tap on it ended in the same error. A row we cannot back is not drawn:
+     * a short honest list beats a full dishonest one.
+     */
+    fun build(count: Int, fromSource: List<SourceEpisode>): List<SourceEpisode> =
+        fromSource
+            .filter { it.key.isNotBlank() }
+            .distinctBy { it.number }
+            .sortedBy { it.number }
+
+    /** How many episodes the entry has that no source gave us, for the one line that says so. */
+    fun shortfall(count: Int, rows: List<SourceEpisode>): Int =
+        if (count <= 0) 0 else (count - rows.size).coerceAtLeast(0)
 }

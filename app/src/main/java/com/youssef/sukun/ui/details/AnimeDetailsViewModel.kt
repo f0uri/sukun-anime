@@ -216,9 +216,9 @@ class AnimeDetailsViewModel(
             // Shown at once, and still refreshed below: a list held on disk is a starting
             // point, not the answer, or an incomplete capture would be the truth forever.
         } else {
-            _episodes.value =
-                com.youssef.sukun.data.source.EpisodeRows.build(episodeCount, emptyList())
-            _episodesLoading.value = episodeCount <= 0
+            // Nothing is drawn until a source backs a row: the count alone is not a list.
+            _episodes.value = emptyList()
+            _episodesLoading.value = true
         }
         _episodeMessage.value = null
         viewModelScope.launch {
@@ -304,6 +304,14 @@ class AnimeDetailsViewModel(
             )
             _episodes.value = rows
             _episodesLoading.value = false
+            // How many the entry has that no source gave us, said in one line instead of
+            // drawn as rows that cannot play.
+            val missing = com.youssef.sukun.data.source.EpisodeRows.shortfall(episodeCount, rows)
+            _episodeMessage.value = when {
+                rows.isEmpty() -> "لا توجد حلقات من مصدر لهذا العنوان"
+                missing > 0 -> "المصدر يوفّر " + rows.size + " من " + episodeCount + " حلقة"
+                else -> null
+            }
             if (found != null && rows.isNotEmpty()) {
                 com.youssef.sukun.data.source.EpisodeListCache.put(
                     appContext,

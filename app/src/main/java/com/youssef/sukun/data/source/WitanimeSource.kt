@@ -131,7 +131,7 @@ object WitanimeSource : StreamSource {
         NetLog.note("witanime: host " + HOST)
         for (title in titles) {
             if (title.isBlank()) continue
-            val url = HOST + "/?s=" + android.net.Uri.encode(title)
+            val url = searchUrl(title)
             // Plain HTTP with the clearance first: it is the same page the browser would
             // render, without rendering it. The browser stays as the fallback.
             val plain = parseShowLink(runCatching { page(context, url) }.getOrNull())
@@ -264,8 +264,13 @@ object WitanimeSource : StreamSource {
             SourceStream(file, hls = file.contains(".m3u8"), quality = "")
         }
 
+    /**
+     * The site's own search route. It is /search?q=, not the WordPress-shaped /?s= this used
+     * to ask: the old address answered the home page, so the search never found a show and
+     * witanime declined every title without ever being asked properly.
+     */
     override fun searchUrl(query: String): String =
-        "https://witanime.site/search?q=" + android.net.Uri.encode(query)
+        HOST + "/search?q=" + android.net.Uri.encode(query)
 
     override fun isStreamFrame(url: String): Boolean =
         url.contains("/watch/stream-gate/") ||
