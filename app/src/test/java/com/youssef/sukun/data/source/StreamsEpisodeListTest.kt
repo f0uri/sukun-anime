@@ -1,0 +1,95 @@
+package com.youssef.sukun.data.source
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * The episode rows must come from the same walk that plays them: the first source in the
+ * chain that knows the title and answers with episodes. If this drifts, the details screen
+ * lists rows that cannot play, which is the bug he reported from the other side.
+ */
+class StreamsEpisodeListTest {
+
+    private fun show(title: String) =
+        SourceShow(id = title, title = title, cover = "", episodes = 1, year = 0)
+
+    private class FakeSource(
+        sourceId: String,
+        private val shows: List<SourceShow>,
+        private val episodes: List<SourceEpisode> = emptyList(),
+        private val blowsUp: Boolean = false
+    ) : StreamSource {
+        override val id: String = sourceId
+        override val label: String = sourceId
+        override val browserOnly: Boolean = false
+        override val homeUrl: String = "https://example.test/"
+        override suspend fun catalogue(): List<SourceShow> {
+            if (blowsUp) throw IllegalStateException("boom")
+            return shows
+        }
+        override suspend fun episodes(show: SourceShow): List<SourceEpisode> = episodes
+        override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+        override fun searchUrl(query: String): String = homeUrl
+        override fun isStreamFrame(url: String): Boolean = false
+        override suspend fun resolve(embedUrl: String): String? = null
+    }
+
+    private fun rows(count: Int) = (1..count).map {
+        SourceEpisode(number = it, title = "الحلقة $it", key = "https://example.test/ep/$it")
+    }
+
+    @Test
+    fun theFirstSourceWithEpisodesWins() = runBlocking {
+        val listing = Streams.episodeList(
+            title = "Hoppers",
+            chain = listOf(
+                FakeSource("empty", listOf(show("Hoppers")), episodes = emptyList()),
+                FakeSource("has-them", listOf(show("Hoppers")), episodes = rows(5)),
+                FakeSource("never-reached", listOf(show("Hoppers")), episodes = rows(9))
+            )
+        )
+        assertEquals("has-them", listing?.sourceId)
+        assertEquals(5, listing?.episodes?.size)
+        assertEquals(listOf(1, 2, 3, 4, 5), listing?.episodes?.map { it.number })
+    }
+
+    @Test
+    fun aSourceThatThrowsDoesNotStopTheWalk() = runBlocking {
+        val listing = Streams.episodeList(
+            title = "Hoppers",
+            chain = listOf(
+                FakeSource("broken", emptyList(), blowsUp = true),
+                FakeSource("has-them", listOf(show("Hoppers")), episodes = rows(2))
+            )
+        )
+        assertEquals("has-them", listing?.sourceId)
+    }
+
+    @Test
+    fun aChainWithNoEpisodesReturnsNothingRatherThanAnEmptyList() = runBlocking {
+        val listing = Streams.episodeList(
+            title = "Nothing Here",
+            chain = listOf(
+                FakeSource("empty", listOf(show("Something Else")), episodes = rows(3)),
+                FakeSource("also-empty", listOf(show("Nothing Here")), episodes = emptyList())
+            )
+        )
+        assertNull(listing)
+    }
+
+    @Test
+    fun rowsAreSortedByEpisodeNumber() = runBlocking {
+        val scrambled = listOf(
+            SourceEpisode(number = 3, title = "الحلقة 3", key = "c"),
+            SourceEpisode(number = 1, title = "الحلقة 1", key = "a"),
+            SourceEpisode(number = 2, title = "الحلقة 2", key = "b")
+        )
+        val listing = Streams.episodeList(
+            title = "Hoppers",
+            chain = listOf(FakeSource("has-them", listOf(show("Hoppers")), episodes = scrambled))
+        )
+        assertEquals(listOf(1, 2, 3), listing?.episodes?.map { it.number })
+    }
+}

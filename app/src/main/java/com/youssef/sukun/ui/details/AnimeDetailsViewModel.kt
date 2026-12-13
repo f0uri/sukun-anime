@@ -56,6 +56,19 @@ class AnimeDetailsViewModel(
     private val _richDetails = MutableStateFlow<com.youssef.sukun.data.api.MediaRichDetails?>(null)
     val richDetails: StateFlow<com.youssef.sukun.data.api.MediaRichDetails?> = _richDetails
 
+    // The episode rows, and the one stream the screen should hand to the player.
+    private val _episodes = MutableStateFlow<List<com.youssef.sukun.data.source.SourceEpisode>>(emptyList())
+    val episodes: StateFlow<List<com.youssef.sukun.data.source.SourceEpisode>> = _episodes
+    private val _episodesLoading = MutableStateFlow(true)
+    val episodesLoading: StateFlow<Boolean> = _episodesLoading
+    private val _episodeMessage = MutableStateFlow<String?>(null)
+    val episodeMessage: StateFlow<String?> = _episodeMessage
+    private val _playingEpisode = MutableStateFlow<Int?>(null)
+    val playingEpisode: StateFlow<Int?> = _playingEpisode
+    private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
+    val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
+    private var episodesLoaded = false
+
     init {
         // Instant content: if the UI already showed this anime (home,
         // schedule, browse, similar…), start from that copy synchronously.
@@ -78,6 +91,44 @@ class AnimeDetailsViewModel(
         }
         if (_translation.value != null) _translationState.value = TranslationState.Done
         refresh()
+    }
+
+    /** Asks the playing chain which episodes this title has. Runs once per title. */
+    fun loadEpisodes(title: String) {
+        if (episodesLoaded || title.isBlank()) return
+        episodesLoaded = true
+        _episodesLoading.value = true
+        _episodeMessage.value = null
+        viewModelScope.launch {
+            val listing = com.youssef.sukun.data.source.Streams.episodeList(title)
+            _episodes.value = listing?.episodes.orEmpty()
+            _episodesLoading.value = false
+            if (listing == null) _episodeMessage.value = "لا توجد حلقات متاحة"
+        }
+    }
+
+    /**
+     * Plays exactly the row that was tapped. The number is never adjusted: if that episode
+     * does not resolve anywhere in the chain the screen says so in one line, because a
+     * different episode is worse than an error.
+     */
+    fun playEpisode(title: String, number: Int) {
+        if (_playingEpisode.value != null) return
+        _playingEpisode.value = number
+        _episodeMessage.value = null
+        viewModelScope.launch {
+            val resolved = com.youssef.sukun.data.source.Streams.forTitle(title, number)
+            _playingEpisode.value = null
+            if (resolved == null) {
+                _episodeMessage.value = "تعذر تشغيل الحلقة"
+            } else {
+                _play.value = resolved
+            }
+        }
+    }
+
+    fun clearPlay() {
+        _play.value = null
     }
 
     fun toggleFollow() {

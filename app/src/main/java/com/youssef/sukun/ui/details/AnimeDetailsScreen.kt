@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ import com.youssef.sukun.R
 fun AnimeDetailsSheet(
     animeId: Int,
     repository: AnimeRepository,
+    onPlay: (com.youssef.sukun.data.source.ResolvedStream) -> Unit,
     onDismiss: () -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
@@ -112,6 +114,23 @@ fun AnimeDetailsSheet(
     val translation by viewModel.translation.collectAsState()
     val translationState by viewModel.translationState.collectAsState()
     val richDetails by viewModel.richDetails.collectAsState()
+    val episodes by viewModel.episodes.collectAsState()
+    val episodesLoading by viewModel.episodesLoading.collectAsState()
+    val episodeMessage by viewModel.episodeMessage.collectAsState()
+    val playingEpisode by viewModel.playingEpisode.collectAsState()
+    val playRequest by viewModel.play.collectAsState()
+
+    // The rows come from the chain that plays, so the list is asked for once the title is
+    // known, and a resolved stream is handed straight to the player.
+    LaunchedEffect(anime?.id) {
+        anime?.let { viewModel.loadEpisodes(displayTitle(it)) }
+    }
+    LaunchedEffect(playRequest) {
+        playRequest?.let {
+            onPlay(it)
+            viewModel.clearPlay()
+        }
+    }
 
     val colors = naghmaColors()
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.92f
@@ -223,6 +242,13 @@ fun AnimeDetailsSheet(
                         translationState = translationState,
                         onTranslateClick = { viewModel.translateSynopsis() },
                         richDetails = richDetails,
+                        episodes = episodes,
+                        episodesLoading = episodesLoading,
+                        episodeMessage = episodeMessage,
+                        playingEpisode = playingEpisode,
+                        onPlayEpisode = { number ->
+                            viewModel.playEpisode(displayTitle(currentAnime), number)
+                        },
                         onAnimeClick = onAnimeClick
                     )
                 }
@@ -241,6 +267,11 @@ private fun SheetContent(
     translationState: TranslationState,
     onTranslateClick: () -> Unit,
     richDetails: MediaRichDetails?,
+    episodes: List<com.youssef.sukun.data.source.SourceEpisode>,
+    episodesLoading: Boolean,
+    episodeMessage: String?,
+    playingEpisode: Int?,
+    onPlayEpisode: (Int) -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
     val colors = naghmaColors()
@@ -451,6 +482,81 @@ private fun SheetContent(
                         label = label,
                         value = value,
                         showDivider = index > 0
+                    )
+                }
+            }
+        }
+    }
+
+    // Episodes: numbered rows from the source that will serve them. Nothing is invented
+    // when the chain has none for this title, and a row that fails says so in one line.
+    if (anime.status != "NOT_YET_RELEASED") {
+        Text(
+            text = "الحلقات",
+            color = colors.ink,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp)
+        )
+        when {
+            episodesLoading -> Text(
+                text = "جارٍ تحميل الحلقات",
+                color = colors.mute,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            episodes.isEmpty() -> Text(
+                text = episodeMessage ?: "لا توجد حلقات متاحة",
+                color = colors.mute,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                episodes.forEach { episode ->
+                    val busy = playingEpisode == episode.number
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.bg)
+                            .tapClickable(
+                                if (playingEpisode == null) {
+                                    { onPlayEpisode(episode.number) }
+                                } else null
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = if (busy) colors.mute else colors.acc,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = episode.title.ifEmpty { "الحلقة ${episode.number}" },
+                            color = colors.ink,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (busy) {
+                            CircularProgressIndicator(
+                                color = colors.acc,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                episodeMessage?.let {
+                    Text(
+                        text = it,
+                        color = colors.mute,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                 }
             }

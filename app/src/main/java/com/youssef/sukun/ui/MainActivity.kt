@@ -393,32 +393,6 @@ fun AnimeRadarApp() {
                     }
                 }
 
-                if (showTabBar) {
-                    androidx.compose.material3.Surface(
-                        onClick = { navController.navigate("catalog") { launchSingleTop = true } },
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.acc,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 20.dp, bottom = 92.dp)
-                            .height(48.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            androidx.compose.material3.Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(text = "مشاهدة", color = Color.White, fontSize = 15.sp)
-                        }
-                    }
-                }
-
                 // Island banner (Claude HTML .isl): fixed black pill at the top
                 val islandData = island
                 AnimatedVisibility(
@@ -512,6 +486,11 @@ fun AnimeRadarApp() {
             AnimeDetailsSheet(
                 animeId = detailsId,
                 repository = repository,
+                onPlay = { resolved ->
+                    Playback.play(resolved.url, resolved.title, resolved.quality)
+                    selectedAnimeId = null
+                    navController.navigate("player") { launchSingleTop = true }
+                },
                 onDismiss = { selectedAnimeId = null },
                 onAnimeClick = { selectedAnimeId = it }
             )

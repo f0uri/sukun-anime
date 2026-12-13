@@ -20,6 +20,41 @@ object Streams {
 
     private const val PER_SOURCE_MS = 15000L
 
+    /** The episode rows a title has, from the first source in this chain that has them. */
+    data class EpisodeListing(
+        val sourceId: String,
+        val showTitle: String,
+        val episodes: List<SourceEpisode>
+    )
+
+    /**
+     * The list the details screen shows, taken from the same walk that plays an episode:
+     * the first source that knows the title and answers with episodes. That is what makes
+     * "a row that exists is a row that plays" true, rather than a promise about it.
+     */
+    suspend fun episodeList(
+        title: String,
+        chain: List<StreamSource> = Sources.animeSources
+    ): EpisodeListing? {
+        for (source in chain) {
+            if (source.browserOnly) continue
+            val listing = withTimeoutOrNull(PER_SOURCE_MS) {
+                runCatching {
+                    val show = source.catalogue()
+                        .asSequence()
+                        .filter { similar(it.title, title) }
+                        .minByOrNull { it.title.length }
+                        ?: return@runCatching null
+                    val episodes = source.episodes(show).sortedBy { it.number }
+                    if (episodes.isEmpty()) null
+                    else EpisodeListing(source.id, show.title, episodes)
+                }.getOrNull()
+            }
+            if (listing != null) return listing
+        }
+        return null
+    }
+
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
         for (source in Sources.animeSources) {
             if (source.browserOnly) continue
@@ -68,17 +103,44 @@ object Streams {
  * row so nothing is listed twice; the resolver still decides which source serves an
  * episode. A year that disagrees, or is missing on one side, keeps the entries apart:
  * a doubtful match is its own row rather than a wrong merge.
+ *
+ * Identity is the normalised title plus its season. The normalisation exists because the
+ * same show is decorated differently on each site ("Hoppers الحلقة 3 مترجمة" and
+ * "انمي Hoppers FHD" are one show), and it is deliberately exact: no fuzzy matching, so
+ * two different shows with similar names stay apart.
  */
 object Catalogue {
+
+    private val DIACRITICS = Regex("[\u064B-\u0652\u0670\u0640]")
+    private val EPISODE_TAIL = Regex("""(الحلقة|الحلقه|حلقة|حلقه)\s*\d+""")
+    private val QUALITY = listOf(
+        "مترجمة", "مترجم", "مدبلجة", "مدبلج", "اون لاين", "اونلاين",
+        "fhd", "hd", "sd", "web-dl", "webdl", "bluray", "blu-ray", "1080p", "720p",
+        "480p", "360p", "2160p"
+    )
+    private val ARABIC_DIGITS = mapOf(
+        '\u0660' to '0', '\u0661' to '1', '\u0662' to '2', '\u0663' to '3', '\u0664' to '4',
+        '\u0665' to '5', '\u0666' to '6', '\u0667' to '7', '\u0668' to '8', '\u0669' to '9'
+    )
+    private val ORDINALS = mapOf(
+        "الاول" to "1", "الحادي" to "1",
+        "الثاني" to "2", "الثانيه" to "2",
+        "الثالث" to "3", "الثالثه" to "3",
+        "الرابع" to "4", "الرابعه" to "4",
+        "الخامس" to "5", "الخامسه" to "5",
+        "السادس" to "6", "السادسه" to "6",
+        "السابع" to "7", "الثامن" to "8", "التاسع" to "9", "العاشر" to "10"
+    )
+    private val SEASON = Regex("""الموسم\s*([^\s]+)""")
 
     fun merge(entries: List<Pair<StreamSource, SourceShow>>): List<Pair<StreamSource, SourceShow>> {
         // The films catalogue is 17k entries and this runs on the screen's path, so it is
         // one pass with one key per entry. A nested scan here froze the grid for minutes.
-        val yearsByTitle = HashMap<String, MutableList<Int>>(entries.size * 2)
+        val yearsByIdentity = HashMap<String, MutableList<Int>>(entries.size * 2)
         val kept = ArrayList<Pair<StreamSource, SourceShow>>(entries.size)
         for (entry in entries) {
             val show = entry.second
-            val seen = yearsByTitle.getOrPut(key(show.title)) { ArrayList(1) }
+            val seen = yearsByIdentity.getOrPut(identity(show.title)) { ArrayList(1) }
             if (seen.any { same(it, show.year) }) continue
             seen.add(show.year)
             kept.add(entry)
@@ -89,8 +151,34 @@ object Catalogue {
     private fun same(storedYear: Int, year: Int): Boolean =
         !(year > 0 && storedYear > 0 && year != storedYear)
 
-    private fun key(title: String): String = title.lowercase()
-        .replace("انمي", " ")
-        .replace("أنمي", " ")
-        .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), "")
+    /** Normalised title and season: the whole identity of a show. */
+    fun identity(title: String): String = normalised(title) + "|" + season(title)
+
+    private fun plain(title: String): String = title.lowercase()
+        .map { ARABIC_DIGITS[it] ?: it }
+        .joinToString("")
+        .let { DIACRITICS.replace(it, "") }
+        .replace('\u0623', '\u0627').replace('\u0625', '\u0627').replace('\u0622', '\u0627')
+
+    /** Lowercase, no diacritics, no decorations, one Arabic form, single spaces. */
+    fun normalised(title: String): String {
+        var text = plain(title)
+        text = EPISODE_TAIL.replace(text, " ")
+        QUALITY.forEach { text = text.replace(it, " ") }
+        text = text.replace("\u0627\u0646\u0645\u064a", " ")
+        text = text.replace('\u0649', '\u064a').replace('\u0629', '\u0647')
+        text = SEASON.replace(text, " ")
+        text = text.replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
+        return text.replace(Regex("""\s+"""), " ").trim()
+    }
+
+    /** The season number a title names, or "1" when it names none. */
+    fun season(title: String): String {
+        val raw = SEASON.find(plain(title))?.groupValues?.get(1)?.trim() ?: return "1"
+        val digits = raw.filter { it.isDigit() }
+        if (digits.isNotEmpty()) return digits
+        val word = raw.replace(Regex("""[^\u0600-\u06FF]+"""), "")
+            .replace('\u0629', '\u0647')
+        return ORDINALS[word] ?: raw
+    }
 }

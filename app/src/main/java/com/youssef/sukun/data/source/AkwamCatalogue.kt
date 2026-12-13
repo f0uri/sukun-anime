@@ -11,7 +11,10 @@ import org.json.JSONArray
  */
 object AkwamCatalogue {
 
-    data class Entry(val url: String, val title: String, val year: Int)
+    data class Entry(val url: String, val title: String, val year: Int, val cover: String = "")
+
+    /** Every poster lives on one host, so the snapshot stores only the path. */
+    const val POSTER_HOST = "https://img-akwam.dl365s.com"
 
     private val LOC = Regex("<loc>([^<]+)</loc>")
 
@@ -32,7 +35,10 @@ object AkwamCatalogue {
         return entries
     }
 
-    /** The snapshot: `[{"u": url, "t": title, "y": year}]`. A bad row is dropped. */
+    /**
+     * The snapshot: `[{"u": url, "t": title, "p": poster path, "y": year}]`. A bad row is
+     * dropped. The poster is stored as a path because the host is the same for every one.
+     */
     fun parseSnapshot(json: String): List<Entry> {
         val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
@@ -41,7 +47,13 @@ object AkwamCatalogue {
             if (url.isEmpty()) return@mapNotNull null
             val title = item.optString("t").ifEmpty { url.substringAfterLast('/').replace('-', ' ') }
             if (title.isEmpty()) return@mapNotNull null
-            Entry(url = url, title = title, year = item.optInt("y", 0))
+            val poster = item.optString("p")
+            Entry(
+                url = url,
+                title = title,
+                year = item.optInt("y", 0),
+                cover = if (poster.isEmpty()) "" else POSTER_HOST + poster
+            )
         }
     }
 }
