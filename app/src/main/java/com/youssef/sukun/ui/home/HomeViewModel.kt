@@ -64,7 +64,21 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
     private var loadingMoreGrid = false
     private var gridHasNext = true
 
+    /** The newest episodes and the newest films, which lead the screen. */
+    private val _latestEpisodes =
+        MutableStateFlow<List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode>>(emptyList())
+    val latestEpisodes: StateFlow<List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode>> =
+        _latestEpisodes
+
+    private val _latestFilms = MutableStateFlow<List<com.youssef.sukun.data.source.SourceShow>>(emptyList())
+    val latestFilms: StateFlow<List<com.youssef.sukun.data.source.SourceShow>> = _latestFilms
+
+    /** A stream resolved from a latest row, for the screen to hand to the player. */
+    private val _latestPlay = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
+    val latestPlay: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _latestPlay
+
     init {
+        loadLatest()
         loadHome()
         viewModelScope.launch {
             repository.getAllWatchStatuses().collect { statuses ->
@@ -204,5 +218,78 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
         }
     }
 
-    fun refresh() = loadHome()
+    fun refresh() {
+        loadLatest()
+        loadHome()
+    }
+
+    /**
+     * The newest episodes and films, newest first, because that is what the screen leads
+     * with. The anime side is the site's own feed of newest episode posts; the film side is
+     * the site's own listing order, which is newest first.
+     */
+    fun loadLatest() {
+        viewModelScope.launch {
+            _latestEpisodes.value = runCatching {
+                com.youssef.sukun.data.source.Anime4upSource.latest(12)
+            }.getOrDefault(emptyList())
+        }
+        viewModelScope.launch {
+            val films = com.youssef.sukun.data.source.Sources.filmSources
+                .filterIsInstance<com.youssef.sukun.data.source.AkwamSource>()
+                .firstOrNull() ?: return@launch
+            _latestFilms.value = runCatching {
+                films.listing("/movies").take(12)
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Plays a latest episode through the source that published it, with its own address. */
+    fun playLatestEpisode(entry: com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) {
+        viewModelScope.launch {
+            val show = com.youssef.sukun.data.source.SourceShow(
+                id = entry.postId,
+                title = entry.title,
+                cover = entry.poster,
+                episodes = 1,
+                year = 0
+            )
+            val listing = com.youssef.sukun.data.source.Streams.EpisodeListing(
+                sourceId = "anime4up",
+                show = show,
+                episodes = listOf(
+                    com.youssef.sukun.data.source.SourceEpisode(
+                        number = entry.episode,
+                        title = "الحلقة ${entry.episode}",
+                        key = entry.postId
+                    )
+                )
+            )
+            _latestPlay.value = com.youssef.sukun.data.source.Streams
+                .playFrom(listing, entry.episode)
+        }
+    }
+
+    /** Plays a latest film through its own page: its watch link, then its own file. */
+    fun playLatestFilm(show: com.youssef.sukun.data.source.SourceShow) {
+        viewModelScope.launch {
+            val source = com.youssef.sukun.data.source.Sources.filmSources.firstOrNull()
+                ?: return@launch
+            val rows = runCatching { source.episodes(show) }.getOrDefault(emptyList())
+            val first = rows.firstOrNull() ?: return@launch
+            _latestPlay.value = runCatching { source.stream(show, first) }.getOrNull()?.let {
+                com.youssef.sukun.data.source.ResolvedStream(
+                    url = it.url,
+                    hls = it.hls,
+                    quality = it.quality,
+                    sourceId = source.id,
+                    title = show.title
+                )
+            }
+        }
+    }
+
+    fun clearLatestPlay() {
+        _latestPlay.value = null
+    }
 }

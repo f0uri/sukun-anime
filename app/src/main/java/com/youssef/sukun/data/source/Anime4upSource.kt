@@ -92,6 +92,30 @@ object Anime4upSource : StreamSource {
         rows
     }
 
+    /** One newest-episode post: what the home screen's latest rail shows and plays. */
+    data class LatestEpisode(
+        val title: String,
+        val episode: Int,
+        val poster: String,
+        val postId: String
+    )
+
+    /**
+     * The newest episode posts, in the order the site publishes them.
+     *
+     * The index is the site's own feed of newest episodes, one post per episode with the
+     * post's own number, which is exactly what "latest episodes" means here. Nothing is
+     * sorted by us: the feed's order is the publication order.
+     */
+    suspend fun latest(limit: Int = 12): List<LatestEpisode> = withContext(Dispatchers.IO) {
+        index()
+            .mapNotNull { entry ->
+                if (entry.episode <= 0) null
+                else LatestEpisode(entry.title, entry.episode, entry.poster, entry.id)
+            }
+            .take(limit)
+    }
+
     /** The detail page's own episode list. Null when it carries none this app can use. */
     internal fun parseEpisodes(detail: String): List<SourceEpisode>? {
         val json = runCatching { JSONObject(detail) }.getOrNull() ?: return null

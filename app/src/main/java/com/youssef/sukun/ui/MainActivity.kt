@@ -289,6 +289,9 @@ fun AnimeRadarApp() {
                 ) {
                     composable("home") {
                         val viewModel: HomeViewModel = viewModel(factory = viewModelFactory { initializer { HomeViewModel(repository) } })
+                        // The film source is registered by the start effect above, so the
+                        // latest rails are read here, when both sources exist.
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.loadLatest() }
                         HomeScreen(
                             viewModel = viewModel,
                             isDarkTheme = isDarkTheme,
@@ -297,7 +300,11 @@ fun AnimeRadarApp() {
                             onAnimeClick = { animeId -> selectedAnimeId = animeId },
                             onBrowseClick = { navController.navigate("browse") },
                             updateVersion = availableUpdate?.version,
-                            onUpdateClick = { navController.navigate("settings") }
+                            onUpdateClick = { navController.navigate("settings") },
+                            onPlayStream = { stream ->
+                                Playback.play(stream.url, stream.title, stream.quality)
+                                navController.navigate("player") { launchSingleTop = true }
+                            }
                         )
                     }
 
