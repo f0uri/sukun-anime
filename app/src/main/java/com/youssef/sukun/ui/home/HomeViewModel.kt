@@ -287,7 +287,12 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
             val candidates = repository.searchNetwork(entry.title).getOrNull().orEmpty()
             // A music video is never the show, and the entry whose count is closest to what the
             // source carries is the one that belongs to that row.
-            com.youssef.sukun.data.model.Identity.pick(candidates)?.let {
+            // The episode number is a floor: an entry with fewer episodes than the episode
+            // being played is not this show, however popular it is.
+            com.youssef.sukun.data.model.Identity.pick(
+                candidates,
+                atLeastEpisodes = entry.episode
+            )?.let {
                 _openAnimeId.value = it.id
             }
         }
