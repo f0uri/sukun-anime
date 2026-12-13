@@ -48,7 +48,7 @@ import com.youssef.sukun.data.source.SourceShow
 import com.youssef.sukun.data.source.Sources
 import com.youssef.sukun.data.source.StreamSource
 import com.youssef.sukun.data.source.Streams
-import com.youssef.sukun.ui.theme.NaghmaImageCard
+import com.youssef.sukun.ui.common.MediaGridCard
 import com.youssef.sukun.ui.theme.naghmaColors
 import kotlinx.coroutines.launch
 
@@ -243,34 +243,22 @@ fun BrowseScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 gridItems(filtered, key = { it.first.id + "|" + it.second.id }) { entry ->
-                    Column {
-                        NaghmaImageCard(
-                            imageUrl = entry.second.cover,
-                            title = entry.second.title,
-                            onClick = {
-                                message = null
-                                openShow = entry
-                                episodes = emptyList()
-                                scope.launch {
-                                    val list = runCatching { entry.first.episodes(entry.second) }
-                                        .getOrDefault(emptyList())
-                                    episodes = list
-                                    if (list.isEmpty()) message = "لا توجد حلقات متاحة"
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = entry.second.title,
-                            color = colors.ink,
-                            fontSize = 12.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    MediaGridCard(
+                        poster = entry.second.cover.ifEmpty { null },
+                        title = entry.second.title,
+                        subtitle = if (entry.second.year > 0) entry.second.year.toString() else null,
+                        onClick = {
+                            message = null
+                            openShow = entry
+                            episodes = emptyList()
+                            scope.launch {
+                                val list = runCatching { entry.first.episodes(entry.second) }
+                                    .getOrDefault(emptyList())
+                                episodes = list
+                                if (list.isEmpty()) message = "لا توجد حلقات متاحة"
+                            }
+                        }
+                    )
                 }
             }
         }
