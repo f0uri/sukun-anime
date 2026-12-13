@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,6 +66,12 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
 
     val akwam = remember { Sources.filmSources.firstOrNull { it.id == "akwam" } as? AkwamSource }
+
+    // What is new in films, in the site's own listing order, which is newest first.
+    var latest by remember { mutableStateOf<List<SourceShow>>(emptyList()) }
+    LaunchedEffect(akwam) {
+        latest = runCatching { akwam?.listing("/movies")?.take(10) }.getOrNull().orEmpty()
+    }
 
     LaunchedEffect(chip, query) {
         loading = true
@@ -129,6 +136,33 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
                         selected = chip == item,
                         onClick = { chip = item }
                     )
+                }
+            }
+        }
+
+        if (query.isBlank() && latest.isNotEmpty()) {
+            Text(
+                text = "أحدث الأفلام",
+                color = colors.ink,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontSize = 17.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp)
+            )
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                latest.forEach { film ->
+                    item {
+                        Box(modifier = Modifier.width(112.dp)) {
+                            MediaGridCard(
+                                poster = film.cover.ifEmpty { null },
+                                title = film.title,
+                                subtitle = null,
+                                onClick = { onOpen(film) }
+                            )
+                        }
+                    }
                 }
             }
         }

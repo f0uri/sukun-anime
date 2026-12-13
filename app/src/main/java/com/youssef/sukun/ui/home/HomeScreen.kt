@@ -93,7 +93,6 @@ fun HomeScreen(
     val filterResults by viewModel.filterResults.collectAsState()
     val isFiltering by viewModel.isFiltering.collectAsState()
     val latestEpisodes by viewModel.latestEpisodes.collectAsState()
-    val latestFilms by viewModel.latestFilms.collectAsState()
     val latestPlay by viewModel.latestPlay.collectAsState()
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -357,10 +356,6 @@ fun HomeScreen(
                     LatestEpisodesRail(
                         episodes = latestEpisodes,
                         onPlay = { viewModel.playLatestEpisode(it) }
-                    )
-                    LatestFilmsRail(
-                        films = latestFilms,
-                        onPlay = { viewModel.playLatestFilm(it) }
                     )
                 }
                 AnimeGrid(
@@ -691,65 +686,3 @@ private fun LatestEpisodesRail(
     }
 }
 
-/** The newest films, in the site's own listing order, which is newest first. */
-@Composable
-private fun LatestFilmsRail(
-    films: List<com.youssef.sukun.data.source.SourceShow>,
-    onPlay: (com.youssef.sukun.data.source.SourceShow) -> Unit
-) {
-    if (films.isEmpty()) return
-    val colors = naghmaColors()
-    val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text(
-            text = "أحدث الأفلام",
-            color = colors.ink,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
-        )
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            films.forEach { film ->
-                item {
-                    Column(
-                        modifier = Modifier
-                            .width(112.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.card)
-                            .tapClickable { onPlay(film) }
-                            .padding(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.fill)
-                        ) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(film.cover)
-                                    .crossfade(true)
-                                    .build(),
-                                contentDescription = film.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Text(
-                            text = film.title,
-                            color = colors.ink,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(4.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}

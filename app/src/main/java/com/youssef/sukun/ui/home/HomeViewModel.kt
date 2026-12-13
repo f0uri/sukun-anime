@@ -70,9 +70,6 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
     val latestEpisodes: StateFlow<List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode>> =
         _latestEpisodes
 
-    private val _latestFilms = MutableStateFlow<List<com.youssef.sukun.data.source.SourceShow>>(emptyList())
-    val latestFilms: StateFlow<List<com.youssef.sukun.data.source.SourceShow>> = _latestFilms
-
     /** A stream resolved from a latest row, for the screen to hand to the player. */
     private val _latestPlay = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val latestPlay: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _latestPlay
@@ -234,14 +231,6 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
                 com.youssef.sukun.data.source.Anime4upSource.latest(12)
             }.getOrDefault(emptyList())
         }
-        viewModelScope.launch {
-            val films = com.youssef.sukun.data.source.Sources.filmSources
-                .filterIsInstance<com.youssef.sukun.data.source.AkwamSource>()
-                .firstOrNull() ?: return@launch
-            _latestFilms.value = runCatching {
-                films.listing("/movies").take(12)
-            }.getOrDefault(emptyList())
-        }
     }
 
     /** Plays a latest episode through the source that published it, with its own address. */
@@ -267,25 +256,6 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
             )
             _latestPlay.value = com.youssef.sukun.data.source.Streams
                 .playFrom(listing, entry.episode)
-        }
-    }
-
-    /** Plays a latest film through its own page: its watch link, then its own file. */
-    fun playLatestFilm(show: com.youssef.sukun.data.source.SourceShow) {
-        viewModelScope.launch {
-            val source = com.youssef.sukun.data.source.Sources.filmSources.firstOrNull()
-                ?: return@launch
-            val rows = runCatching { source.episodes(show) }.getOrDefault(emptyList())
-            val first = rows.firstOrNull() ?: return@launch
-            _latestPlay.value = runCatching { source.stream(show, first) }.getOrNull()?.let {
-                com.youssef.sukun.data.source.ResolvedStream(
-                    url = it.url,
-                    hls = it.hls,
-                    quality = it.quality,
-                    sourceId = source.id,
-                    title = show.title
-                )
-            }
         }
     }
 
