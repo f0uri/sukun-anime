@@ -90,6 +90,9 @@ class AnimeDetailsViewModel(
         return names.ifEmpty { listOf(fallback) }
     }
 
+    /** The key a resolver row carries: the resolver is asked by episode number, not by url. */
+    private val RESOLVER_KEY = "resolver"
+
     /** The source that listed these rows, with the show it matched. */
     private var listing: com.youssef.sukun.data.source.Streams.EpisodeListing? = null
 
@@ -150,6 +153,51 @@ class AnimeDetailsViewModel(
         _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
+            // The resolver first, as an addition: a non-ok answer is a reason to fall back to
+            // the device path, never a reason to show him an error.
+            if (com.youssef.sukun.data.net.ResolverClient.enabled) {
+                val resolved = com.youssef.sukun.data.net.ResolverClient.episodes(
+                    animeId,
+                    titles,
+                    if (episodeCount > 0) episodeCount else 24
+                )
+                val rows = resolved?.first.orEmpty()
+                if (rows.isNotEmpty()) {
+                    val episodes = rows.map { (number, label) ->
+                        com.youssef.sukun.data.source.SourceEpisode(
+                            number = number,
+                            title = label,
+                            key = RESOLVER_KEY
+                        )
+                    }
+                    listing = com.youssef.sukun.data.source.Streams.EpisodeListing(
+                        sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
+                        show = com.youssef.sukun.data.source.SourceShow(
+                            id = animeId.toString(),
+                            title = title,
+                            cover = "",
+                            episodes = episodes.size,
+                            year = 0
+                        ),
+                        episodes = episodes
+                    )
+                    _episodes.value = episodes
+                    _episodesLoading.value = false
+                    com.youssef.sukun.data.source.EpisodeListCache.put(
+                        appContext,
+                        com.youssef.sukun.data.source.EpisodeListCache.Entry(
+                            showKey = animeId.toString(),
+                            sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
+                            showId = animeId.toString(),
+                            showTitle = title,
+                            titles = titles,
+                            rows = episodes,
+                            at = System.currentTimeMillis()
+                        )
+                    )
+                    return@launch
+                }
+            }
             val found = com.youssef.sukun.data.source.Streams.episodeList(titles)
             listing = found
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
@@ -195,9 +243,30 @@ class AnimeDetailsViewModel(
             // The row's own source and its own episode key first: that is the address the
             // row came from, and it does not depend on a catalogue search succeeding now.
             val known = listing
-            val resolved = (if (known != null) {
-                com.youssef.sukun.data.source.Streams.playFrom(known, number)
-            } else null)
+            val fromResolver = if (
+                known != null &&
+                known.sourceId == com.youssef.sukun.data.net.ResolverClient.SOURCE_ID &&
+                com.youssef.sukun.data.net.ResolverClient.enabled
+            ) {
+                com.youssef.sukun.data.net.ResolverClient.stream(
+                    animeId,
+                    number,
+                    titlesFor(title),
+                    known.episodes.size.coerceAtLeast(1)
+                )?.let { (url, quality, hls) ->
+                    com.youssef.sukun.data.source.ResolvedStream(
+                        url = url,
+                        hls = hls,
+                        quality = quality,
+                        sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
+                        title = title
+                    )
+                }
+            } else null
+            val resolved = fromResolver
+                ?: (if (known != null && known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID) {
+                    com.youssef.sukun.data.source.Streams.playFrom(known, number)
+                } else null)
                 ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
             _playingEpisode.value = null
             if (resolved == null) {
