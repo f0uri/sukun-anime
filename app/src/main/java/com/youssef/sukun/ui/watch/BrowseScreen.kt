@@ -85,7 +85,7 @@ fun BrowseScreen(
                 .filter { it.episodes > 0 }
                 .forEach { loaded.add(source to it) }
         }
-        entries = loaded
+        entries = com.youssef.sukun.data.source.Catalogue.merge(loaded)
         loading = false
         if (loaded.isEmpty()) message = "لا يوجد شيء هنا"
     }

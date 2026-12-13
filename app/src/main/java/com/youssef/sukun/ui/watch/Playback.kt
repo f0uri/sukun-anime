@@ -36,6 +36,9 @@ object Playback {
     val failed: StateFlow<Boolean> = _failed
     private val _speed = MutableStateFlow(1f)
     val speed: StateFlow<Float> = _speed
+    /** 0 means the best the source offers; anything else caps the video height. */
+    private val _maxHeight = MutableStateFlow(0)
+    val maxHeight: StateFlow<Int> = _maxHeight
 
     fun prepare(context: Context) {
         if (engine != null) return
@@ -71,6 +74,7 @@ object Playback {
         current.setMediaItem(MediaItem.fromUri(mp4))
         current.prepare()
         current.setPlaybackSpeed(_speed.value)
+        setMaxHeight(_maxHeight.value)
         current.playWhenReady = true
         _open.value = true
     }
@@ -90,6 +94,19 @@ object Playback {
     fun setSpeed(value: Float) {
         _speed.value = value
         engine?.setPlaybackSpeed(value)
+    }
+
+    /** Automatic is the default: the player takes the best the source actually has. */
+    fun setMaxHeight(height: Int) {
+        _maxHeight.value = height
+        val current = engine ?: return
+        val builder = current.trackSelectionParameters.buildUpon()
+        if (height > 0) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, height)
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        current.trackSelectionParameters = builder.build()
     }
 
     fun seekBy(seconds: Int) {

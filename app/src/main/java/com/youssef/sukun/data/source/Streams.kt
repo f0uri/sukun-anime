@@ -62,3 +62,31 @@ object Streams {
             .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
             .trim()
 }
+
+/**
+ * The merged catalogue of a section. Two sources carrying the same show collapse into one
+ * row so nothing is listed twice; the resolver still decides which source serves an
+ * episode. A year that disagrees, or is missing on one side, keeps the entries apart:
+ * a doubtful match is its own row rather than a wrong merge.
+ */
+object Catalogue {
+
+    fun merge(entries: List<Pair<StreamSource, SourceShow>>): List<Pair<StreamSource, SourceShow>> {
+        val kept = ArrayList<Pair<StreamSource, SourceShow>>(entries.size)
+        for (entry in entries) {
+            if (kept.none { same(it.second, entry.second) }) kept.add(entry)
+        }
+        return kept
+    }
+
+    private fun same(a: SourceShow, b: SourceShow): Boolean {
+        if (key(a.title) != key(b.title)) return false
+        if (a.year > 0 && b.year > 0 && a.year != b.year) return false
+        return true
+    }
+
+    private fun key(title: String): String = title.lowercase()
+        .replace("انمي", " ")
+        .replace("أنمي", " ")
+        .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), "")
+}

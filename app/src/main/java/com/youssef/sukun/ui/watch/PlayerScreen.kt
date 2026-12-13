@@ -64,6 +64,8 @@ fun PlayerScreen(onClose: () -> Unit) {
     val failed by Playback.failed.collectAsState()
     val title by Playback.title.collectAsState()
     val speed by Playback.speed.collectAsState()
+    val maxHeight by Playback.maxHeight.collectAsState()
+    var qualityOpen by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var speedOpen by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -166,6 +168,39 @@ fun PlayerScreen(onClose: () -> Unit) {
                     .background(colors.card.copy(alpha = 0.16f))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
+                if (qualityOpen) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0, 2160, 1080, 720, 480).forEach { height ->
+                            val selected = height == maxHeight
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) colors.acc else Color.White.copy(alpha = 0.16f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        Playback.setMaxHeight(height)
+                                        qualityOpen = false
+                                        controls = true
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (height == 0) "تلقائي" else "${height}p",
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (speedOpen) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -307,6 +342,23 @@ fun PlayerScreen(onClose: () -> Unit) {
                     ) {
                         Text(
                             text = if (speed == 1f) "السرعة 1x" else "السرعة ${speed}x",
+                            color = Color.White,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { qualityOpen = !qualityOpen }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (maxHeight == 0) "الجودة تلقائي" else "الجودة ${maxHeight}p",
                             color = Color.White,
                             fontSize = 12.sp
                         )
