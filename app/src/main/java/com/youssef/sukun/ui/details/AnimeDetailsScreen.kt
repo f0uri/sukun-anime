@@ -242,6 +242,13 @@ fun AnimeDetailsSheet(
                         translationState = translationState,
                         onTranslateClick = { viewModel.translateSynopsis() },
                         richDetails = richDetails,
+                        episodes = episodes,
+                        episodesLoading = episodesLoading,
+                        episodeMessage = episodeMessage,
+                        playingEpisode = playingEpisode,
+                        onPlayEpisode = { number ->
+                            viewModel.playEpisode(displayTitle(currentAnime), number)
+                        },
                         onAnimeClick = onAnimeClick
                     )
                 }
@@ -260,6 +267,11 @@ private fun SheetContent(
     translationState: TranslationState,
     onTranslateClick: () -> Unit,
     richDetails: MediaRichDetails?,
+    episodes: List<com.youssef.sukun.data.source.SourceEpisode>,
+    episodesLoading: Boolean,
+    episodeMessage: String?,
+    playingEpisode: Int?,
+    onPlayEpisode: (Int) -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
     val colors = naghmaColors()
@@ -509,7 +521,7 @@ private fun SheetContent(
                             .background(colors.bg)
                             .tapClickable(
                                 if (playingEpisode == null) {
-                                    { viewModel.playEpisode(displayTitle(anime), episode.number) }
+                                    { onPlayEpisode(episode.number) }
                                 } else null
                             )
                             .padding(horizontal = 14.dp, vertical = 12.dp),
