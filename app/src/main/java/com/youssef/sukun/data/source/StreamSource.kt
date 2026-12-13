@@ -40,6 +40,13 @@ interface StreamSource {
     /** True when the catalogue exists only inside the browser view. */
     val browserOnly: Boolean
 
+    /**
+     * Why this source did not answer the last time it was asked, in one word, or null when
+     * it was not asked or it answered. A challenged read is the case this exists for: a
+     * source that was asked and refused must never look like a source that had nothing.
+     */
+    val lastDecline: String? get() = null
+
     suspend fun catalogue(): List<SourceShow>
 
     /**

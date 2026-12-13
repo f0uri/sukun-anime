@@ -29,7 +29,13 @@ object Streams {
     data class EpisodeListing(
         val sourceId: String,
         val show: SourceShow,
-        val episodes: List<SourceEpisode>
+        val episodes: List<SourceEpisode>,
+        /**
+         * A source that was asked for this list and did not answer, in the words the show
+         * page shows. A shorter list from another source is not the same thing as the right
+         * list, and the screen says so instead of letting nine rows look like the truth.
+         */
+        val declined: String? = null
     ) {
         val showTitle: String get() = show.title
     }
@@ -55,6 +61,7 @@ object Streams {
         titles: List<String>,
         chain: List<StreamSource> = Sources.animeSources
     ): EpisodeListing? {
+        var declined: String? = null
         for (source in chain) {
             val listing = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching {
@@ -74,8 +81,9 @@ object Streams {
                 com.youssef.sukun.data.net.NetLog.note(
                     "episodes " + source.id + ": " + listing.episodes.size + " rows"
                 )
-                return listing
+                return listing.copy(declined = declined)
             }
+            source.lastDecline?.let { declined = source.id + "|" + it }
             com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
         }
         return null
