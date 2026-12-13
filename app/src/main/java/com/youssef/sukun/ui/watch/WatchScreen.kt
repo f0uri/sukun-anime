@@ -62,7 +62,9 @@ import java.io.ByteArrayInputStream
 fun WatchScreen(
     initialQuery: String? = null,
     source: StreamSource = Sources.default,
-    onPlay: () -> Unit
+    auto: Boolean = false,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit = {}
 ) {
     val colors = naghmaColors()
     val context = LocalContext.current
@@ -156,6 +158,11 @@ fun WatchScreen(
                     override fun onPageFinished(view: WebView?, url: String?) {
                         progress = 100
                         pageTitle = view?.title ?: ""
+                        // The fallback is meant to be invisible: on the search results it
+                        // opens the first watch page, and there it presses play.
+                        if (auto && !resolving) {
+                            view?.evaluateJavascript(AUTO_JS, null)
+                        }
                     }
                 }
                 web.loadUrl(
@@ -229,23 +236,35 @@ fun WatchScreen(
             )
         }
 
-        if (resolving || failure) {
-            Box(
+        if (resolving || failure || auto) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 96.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.card.copy(alpha = 0.96f))
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (resolving) "جارٍ تجهيز الحلقة" else "تعذر التشغيل",
+                    text = if (failure) "تعذر التشغيل" else "جارٍ تجهيز الحلقة",
                     color = colors.ink,
                     fontSize = 14.sp
                 )
+                Text(
+                    text = "إلغاء",
+                    color = colors.acc,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onCancel() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
-        }
-    }
+        }    }
 }
 
 private val AD_HOSTS = listOf(
@@ -276,3 +295,24 @@ private fun isAd(host: String): Boolean =
 
 private fun empty(): WebResourceResponse =
     WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+/**
+ * Best effort inside the page: a search result opens its first watch page, and a watch page
+ * presses its own play control. If the site changes its markup nothing breaks; the page
+ * stays visible and can be used by hand.
+ */
+private const val AUTO_JS = """
+(function() {
+  try {
+    var onWatch = location.pathname.indexOf('/watch/') === 0;
+    if (onWatch) {
+      var play = document.querySelector('a[href*=stream-gate], [class*=play]');
+      if (play) { play.click(); return 'play'; }
+      return 'watch';
+    }
+    var links = document.querySelectorAll('a[href*="/watch/"]');
+    if (links.length) { links[0].click(); return 'open'; }
+  } catch (e) {}
+  return 'none';
+})();
+"""

@@ -206,6 +206,8 @@ fun AnimeRadarApp() {
     // Tapping the tab you are already on changes no screen, so count it
     // and let the tab bar pulse the selected tab instead of doing nothing.
     var retapTick by remember { mutableStateOf(0) }
+    // Set when both API sources failed: the browser opens on this title and plays it.
+    var fallbackTitle by remember { mutableStateOf<String?>(null) }
 
     // Hide tab bar on the settings screen and on Browse (full screen,
     // closed with its back arrow). The 3 tabs stay exactly as they are.
@@ -330,14 +332,28 @@ fun AnimeRadarApp() {
                         BrowseScreen(
                             onPlay = { navController.navigate("player") { launchSingleTop = true } },
                             onOpenBrowser = {
+                                fallbackTitle = null
+                                navController.navigate("watch") { launchSingleTop = true }
+                            },
+                            onBrowserFallback = { title ->
+                                fallbackTitle = title
                                 navController.navigate("watch") { launchSingleTop = true }
                             }
                         )
                     }
                     composable("watch") {
+                        val query = fallbackTitle
                         WatchScreen(
-                            initialQuery = null,
-                            onPlay = { navController.navigate("player") { launchSingleTop = true } }
+                            initialQuery = query,
+                            auto = query != null,
+                            onPlay = {
+                                fallbackTitle = null
+                                navController.navigate("player") { launchSingleTop = true }
+                            },
+                            onCancel = {
+                                fallbackTitle = null
+                                navController.popBackStack()
+                            }
                         )
                     }
                     composable("player") {

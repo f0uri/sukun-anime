@@ -56,7 +56,11 @@ import kotlinx.coroutines.launch
  * anywhere, and a source that cannot answer is replaced by the next one without a word.
  */
 @Composable
-fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
+fun BrowseScreen(
+    onPlay: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
+    onBrowserFallback: (String) -> Unit
+) {
     val colors = naghmaColors()
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -153,7 +157,10 @@ fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
                                         }
                                     }.getOrNull()
                                     if (resolved == null) {
-                                        message = "تعذر التشغيل"
+                                        // Last resort: the browser path, silently. Only
+                                        // if that fails too does the failure text show.
+                                        message = "جارٍ تجهيز الحلقة"
+                                        onBrowserFallback(show.second.title)
                                     } else {
                                         Playback.play(
                                             resolved.url,
