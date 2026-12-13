@@ -68,6 +68,20 @@ object Playback {
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 _videoHeight.value = videoSize.height
+                // The evidence a black frame needs: the track was read, at this size.
+                com.youssef.sukun.data.net.NetLog.note(
+                    "player: video " + videoSize.width + "x" + videoSize.height
+                )
+            }
+
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                // Zero here means the surface never got a size, which is a black picture
+                // even when the track decodes perfectly.
+                com.youssef.sukun.data.net.NetLog.note("player: surface " + width + "x" + height)
+            }
+
+            override fun onRenderedFirstFrame() {
+                com.youssef.sukun.data.net.NetLog.note("player: first frame rendered")
             }
         })
         engine = created

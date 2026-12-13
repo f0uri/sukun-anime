@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.youssef.sukun.R
 import com.youssef.sukun.ui.theme.naghmaColors
 import kotlinx.coroutines.delay
 
@@ -89,14 +91,23 @@ fun PlayerScreen(onClose: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         val engine = Playback.player
         if (engine != null) {
+            val surfaceContext = androidx.compose.ui.platform.LocalContext.current
+            // One view for the life of this screen, inflated from a layout that uses a
+            // TextureView. Two things were wrong before: the surface was a SurfaceView,
+            // which the device can composite black behind Compose, and the player was
+            // assigned inside the factory, so a recreated view could leave the engine
+            // drawing into a surface that no longer existed.
+            val playerView = remember(surfaceContext) {
+                (android.view.LayoutInflater.from(surfaceContext)
+                    .inflate(R.layout.view_player_surface, null) as androidx.media3.ui.PlayerView)
+            }
+            DisposableEffect(engine, playerView) {
+                playerView.player = engine
+                onDispose { playerView.player = null }
+            }
             AndroidView(
-                factory = { context ->
-                    androidx.media3.ui.PlayerView(context).apply {
-                        useController = false
-                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        player = engine
-                    }
-                },
+                factory = { playerView },
+                update = { view -> if (view.player !== engine) view.player = engine },
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {

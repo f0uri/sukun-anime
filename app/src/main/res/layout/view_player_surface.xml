@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The full-screen player surface.
+  texture_view (not surface_view): a SurfaceView lives in its own window surface, and on
+  the devices that render it black behind a Compose hierarchy the film plays with sound
+  and no picture. TextureView draws through the normal view hierarchy, so the frame lands
+  where the layout says it does.
+-->
+<androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    app:resize_mode="fit"
+    app:shutter_background_color="@android:color/transparent"
+    app:surface_type="texture_view"
+    app:use_controller="false" />
