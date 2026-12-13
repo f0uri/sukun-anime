@@ -43,6 +43,6 @@ class StreamsBaseTitleTest {
 
         assertTrue(names.contains("Vivy -Fluorite Eye's Song- : PILOT MOVIE"))
         assertTrue(names.contains("Vivy: Fluorite Eye's Song"))
-        assertTrue(names.contains("Vivy -Fluorite Eye's Song-"))
+        assertTrue(names.contains("Vivy -Fluorite Eye's Song"))
     }
 }

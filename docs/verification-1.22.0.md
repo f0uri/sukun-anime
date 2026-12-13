@@ -4,11 +4,15 @@ This branch (`verify/1.22-tests`) is based on `feat/base-title` at `aec5d92` ("t
 suffix is stripped before the word movie inside it", 22:53Z) and carries tests, probes and this
 note. It touches no production file and it merges nothing.
 
-CI on this branch, from the GitHub API at 22:58Z: runs #164, #165, #166 and #167 all failed, each
-on the `test` job's "Run unit tests" step, and #168 was in flight on `aec5d92`. Four failures,
-not two: #164 and #166 are 1-5 minutes (a compile or a first failure), #165 and #167 are ~9
-minutes, which is what a suite that runs to the end of several failing classes looks like. Item 1
-below is the one failure this branch can prove by construction, and `aec5d92` does not touch it.
+CI on this branch, from the GitHub API: runs #164 through #170 all failed, every one of them on
+the `test` job's "Run unit tests" step (build skipped). #164 5m07s, #165 9m34s, #166 1m16s,
+#167 9m19s, #168 9m01s, #169 4m13s, #170 4m32s. Seven failures, not two.
+
+`af0c9f0` fixed the first of the two inconsistent assertions (line 21) and left the second
+(line 46) still expecting the trailing dash that `baseOf` trims. `searchNames` returns the
+original name and "Vivy -Fluorite Eye's Song", never "Vivy -Fluorite Eye's Song-", so that
+assertion fails on its own and the suite stays red however the suffix regex is ordered. This
+branch fixes that line, which is the only change it makes to an existing file.
 
 ## The numbers
 
@@ -81,22 +85,21 @@ the real types land the tests should point at those instead.
 
 Each of these is a rule that the code cannot keep as written, with the evidence.
 
-1. **`StreamsBaseTitleTest` is red, and `aec5d92` does not fix it.** It asserts `baseOf("Vivy -Fluorite Eye's Song- :
+1. **`StreamsBaseTitleTest` was red on the trailing dash; line 46 is the one still wrong.** It asserts `baseOf("Vivy -Fluorite Eye's Song- :
    PILOT MOVIE") == "Vivy -Fluorite Eye's Song-"` (lines 21 and 46), but `baseOf` ends with
    `.trimEnd(':', '-', '–', '—', ' ')` (Streams.kt:257), so the colon and then the dash are
    both trimmed and the result has no trailing dash. Two assertions in that file should fail;
    the CI job gates the APK on the tests (`build.yml`), so check this before tagging.
    `ShowMatchRulesTest` asserts the behaviour that matters (the base name finds the series)
    without pinning the dash, so it does not depend on which side is fixed.
-   `aec5d92` reorders the suffix alternation and adds a bare `pilot`; that changes nothing about
-   the trailing dash, which `trimEnd` removes after the suffix is gone. The reorder is also a
+   `aec5d92` reordered the suffix alternation and added a bare `pilot`, which changes nothing
+   about the trailing dash; `af0c9f0` then fixed line 21 and left line 46. The reorder was also a
    no-op for the other cases in the file: `the\s+movie` already preceded `movie`, which is what
    makes "Yuri!!! on Ice the Movie" cut to "Yuri!!! on Ice" instead of leaving "the".
 
-2. **A source still gets 45 seconds.** `PER_SOURCE_MS = 45000L` (Streams.kt:27) is unchanged,
-   so the parallel walk's worst case is still 50s (Streams.kt:121) when every source hangs.
-   Parallelism fixed the common case; it did not bound the bad one. The study's 8-10s per
-   source is not in this branch.
+2. **A source got 45 seconds; `af0c9f0` cut it to 10.** The worst case is now 15s
+   (`PER_SOURCE_MS + 5_000L`) instead of 50s. This one is fixed, and it is the change that
+   bounds the bad case the parallel walk could not.
 
 3. **The reason is dropped exactly when nothing answers.** `answer?.copy(declined = ...)`
    (Streams.kt:123) puts a decline on a listing that exists. When no source answers, the walk
@@ -104,10 +107,15 @@ Each of these is a rule that the code cannot keep as written, with the evidence.
    `_episodeNote.value = found?.declined?.let { ... }` (AnimeDetailsViewModel.kt:285), which is
    null. So "one real reason survives rather than a blank" is true only when something answered.
 
-4. **A winner inherits a loser's decline.** The same line attaches `declines.firstOrNull()`,
-   which is whichever thread happened to add first, to the winning listing. The note can name a
-   source that lost the race, and it overwrites the `approximate` and `mismatch` notes set two
-   lines earlier (AnimeDetailsViewModel.kt:277, 282 vs 285).
+4. **A winner inherited a loser's decline; `af0c9f0` partly fixed it.** `declines.firstOrNull()`
+   is whichever thread added first, so the note can name a source that lost the race. `af0c9f0`
+   now drops it when the rows came from the base show (`if (answer.approximate) null`), which
+   protects the more important note; a `mismatch` listing still loses its line to a decline, and
+   the choice is still whichever thread was first. One more thing to check there: the new line
+   reads `answer?.copy(declined = if (answer.approximate) ...)`, a member call on a nullable
+   receiver inside a safe call's argument, which Kotlin does not usually smart cast. If the
+   compiler rejects it, that alone is the whole of the failure; `answer?.takeUnless { it.approximate }?.copy(...)`
+   is the shape that compiles either way.
 
 5. **A timeout leaves no decline at all.** `runCatching { walk(...) }` sits inside
    `withTimeoutOrNull` (Streams.kt:105-106) and swallows `CancellationException`, so a timed-out
