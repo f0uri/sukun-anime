@@ -214,4 +214,29 @@ class StreamsEpisodeListTest {
         assertEquals(Streams.identity("Attack on Titan"), Streams.identity("Attack on Titan الموسم 1"))
         assertEquals(Streams.identity("Attack on Titan").season, 0)
     }
+
+    @Test
+    fun aBareTrailingNumberIsTheSeasonAniListMeans() {
+        // AniList calls it "Boku no Hero Academia 2"; the source writes "الموسم 2".
+        assertEquals(Streams.Identity("boku no hero academia", 2), Streams.identity("Boku no Hero Academia 2"))
+        // A number that is part of the name is not a season.
+        assertEquals(Streams.identity("Mob Psycho 100").season, 0)
+        assertEquals(Streams.identity("Gundam 00").season, 0)
+    }
+
+    @Test
+    fun aSequelNumberedByAniListMatchesTheSourcesSeason() = runBlocking {
+        val listing = Streams.episodeList(
+            titles = listOf("Boku no Hero Academia 2"),
+            chain = listOf(
+                FakeSource(
+                    "season-two",
+                    listOf(show("انمي Boku no Hero Academia الموسم 2")),
+                    episodes = rows(25)
+                )
+            )
+        )
+        assertEquals("season-two", listing?.sourceId)
+        assertEquals(25, listing?.episodes?.size)
+    }
 }

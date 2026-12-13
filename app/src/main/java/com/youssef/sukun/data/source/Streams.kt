@@ -237,8 +237,21 @@ object Streams {
             .replace(Regex("""(?:الموسم|الجزء|part|season)\s*[^\s]+"""), " ")
             .replace(Regex("""\b\d+(?:st|nd|rd|th)\s+season\b"""), " ")
             .replace(Regex("""\b(first|second|third|fourth|fifth|sixth)\s+season\b"""), " ")
-        val base = normalise(text)
-        return Identity(base, season)
+        var base = normalise(text)
+        // AniList marks a sequel with a bare trailing number ("Boku no Hero Academia 2")
+        // where the sources write "الموسم 2". A trailing 2 to 9 is that marker and is read
+        // as the season; 0 and 1 are left alone because they are part of real names
+        // ("Gundam 00") and because a first season is the same run as no marker.
+        var withNumber = season
+        if (withNumber == 0) {
+            val tail = base.substringAfterLast(' ', "")
+            val number = tail.toIntOrNull()
+            if (number != null && number in 2..9) {
+                withNumber = number
+                base = base.removeSuffix(" $tail").trim()
+            }
+        }
+        return Identity(base, withNumber)
     }
 
     private val SEASON_WORDS = mapOf(
