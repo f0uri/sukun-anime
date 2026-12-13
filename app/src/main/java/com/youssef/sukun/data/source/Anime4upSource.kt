@@ -139,10 +139,28 @@ object Anime4upSource : StreamSource {
             // which is why every anime4up tap used to fail even though the page has a player.
             val detail = get("$BASE/data/details/${show.id}.json") ?: return@withContext null
             val servers = serversFor(detail, episode.key, episode.number)
-            // MEGA first in the source's own list, and useless to us: skip it by name.
+            // megamax first: it is the fastest path we have (~1.7 s to first media bytes) and
+            // for some episodes it is the only server listed at all.
             for (mirror in servers) {
                 val host = mirror.optString("host")
-                if (host.contains("mega")) continue
+                if (!host.contains("mega", ignoreCase = true)) continue
+                val embed = mirror.optString("embed_url")
+                if (embed.isEmpty()) continue
+                when (val answer = com.youssef.sukun.data.net.MegamaxResolver.resolve(embed)) {
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Play ->
+                        return@withContext SourceStream(answer.url, hls = true, quality = answer.quality)
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.NoStream ->
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: no native stream")
+                    com.youssef.sukun.data.net.MegamaxResolver.Result.Changed ->
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: family changed")
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Failed ->
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: failed")
+                }
+            }
+            // Then the rest of the source's own servers.
+            for (mirror in servers) {
+                val host = mirror.optString("host")
+                if (host.contains("mega", ignoreCase = true)) continue
                 val embed = mirror.optString("embed_url")
                 if (embed.isEmpty()) continue
                 val playlist = playlistFrom(embed) ?: continue
