@@ -34,6 +34,18 @@ object Streams {
     var lastRefused: Boolean = false
         private set
 
+    /**
+     * The chain's own last word about why it ended with nothing, as the source's id and its
+     * one-word state ("snoanime|timeout").
+     *
+     * The screen needs it because the row's source and the source that failed are often not
+     * the same one: a witanime row is played by this chain, and quoting witanime's state for
+     * a failure it never took part in names the wrong step.
+     */
+    @Volatile
+    var lastChainDecline: String? = null
+        private set
+
     /** The episode rows a title has, from the first source in this chain that has them. */
     data class EpisodeListing(
         val sourceId: String,
@@ -148,17 +160,34 @@ object Streams {
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? =
         forTitle(listOf(title), episode)
 
-    suspend fun forTitle(titles: List<String>, episode: Int): ResolvedStream? {
+    suspend fun forTitle(titles: List<String>, episode: Int): ResolvedStream? =
+        forTitle(titles, episode, Sources.streamSources)
+
+    /**
+     * The same walk over a chain given from outside, which is how the order and the decline
+     * bookkeeping are covered by a test.
+     */
+    suspend fun forTitle(
+        titles: List<String>,
+        episode: Int,
+        chain: List<StreamSource>
+    ): ResolvedStream? {
         // The stream chain, not the list chain: which source produced the row must not decide
         // who is allowed to play it.
-        for (source in Sources.streamSources) {
+        lastChainDecline = null
+        for (source in chain) {
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching { attempt(source, titles, episode) }.getOrNull()
             }
             if (resolved != null) {
+                // A chain that ended with an answer has nothing to explain, so the word kept
+                // for the failure line is cleared rather than left over from a source that
+                // was passed on the way.
+                lastChainDecline = null
                 com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
                 return resolved
             }
+            source.lastDecline?.let { lastChainDecline = source.id + "|" + it }
             com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": refused or missing")
         }
         return null

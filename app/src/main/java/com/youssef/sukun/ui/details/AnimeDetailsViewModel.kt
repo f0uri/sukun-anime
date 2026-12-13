@@ -330,74 +330,88 @@ class AnimeDetailsViewModel(
         _playingEpisode.value = number
         _episodeMessage.value = null
         viewModelScope.launch {
-            // The row's own source and its own episode key first: that is the address the
-            // row came from, and it does not depend on a catalogue search succeeding now.
-            val known = listing
-            val fromResolver = if (
-                known != null &&
-                known.sourceId == com.youssef.sukun.data.net.ResolverClient.SOURCE_ID &&
-                com.youssef.sukun.data.net.ResolverClient.enabled
-            ) {
-                com.youssef.sukun.data.net.ResolverClient.stream(
-                    animeId,
-                    number,
-                    titlesFor(title),
-                    known.episodes.size.coerceAtLeast(1)
-                )?.let { (url, quality, hls) ->
-                    com.youssef.sukun.data.source.ResolvedStream(
-                        url = url,
-                        hls = hls,
-                        quality = quality,
-                        sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
-                        title = title
-                    )
-                }
-            } else null
-            // The row's own source is asked only when that source is allowed to play. A
-            // witanime row is a list row: its page mounts no player, so asking it is what put
-            // every tap on «الصفحة لا تعرض مشغّلًا لهذه الحلقة».
-            val canPlay = known?.sourceId?.let { id ->
-                com.youssef.sukun.data.source.Sources.streamSources.any { it.id == id }
-            } == true
-            val fromRow =
-                if (known != null && canPlay &&
-                    known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID
+            // A tap that never reaches its end must not leave every row dead. The sheet
+            // disables the whole list while this number is set, so the one thing that has to
+            // happen on every exit - an exception, a cancellation, a screen that closed under
+            // the chain - is this line.
+            try {
+                // The row's own source and its own episode key first: that is the address the
+                // row came from, and it does not depend on a catalogue search succeeding now.
+                val known = listing
+                val fromResolver = if (
+                    known != null &&
+                    known.sourceId == com.youssef.sukun.data.net.ResolverClient.SOURCE_ID &&
+                    com.youssef.sukun.data.net.ResolverClient.enabled
                 ) {
-                    com.youssef.sukun.data.source.Streams.playFrom(known, number)
+                    com.youssef.sukun.data.net.ResolverClient.stream(
+                        animeId,
+                        number,
+                        titlesFor(title),
+                        known.episodes.size.coerceAtLeast(1)
+                    )?.let { (url, quality, hls) ->
+                        com.youssef.sukun.data.source.ResolvedStream(
+                            url = url,
+                            hls = hls,
+                            quality = quality,
+                            sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
+                            title = title
+                        )
+                    }
                 } else null
-            val resolved = fromResolver
-                ?: fromRow
-                ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
-            // One Diagnostics line per tap: which source listed the row, which episode key it
-            // carries, which step answered or died. It is the only way a phone can tell us.
-            val step = when {
-                fromResolver != null -> "resolver"
-                fromRow != null -> "row:" + known?.sourceId
-                resolved != null -> "search"
-                else -> "none"
-            }
-            com.youssef.sukun.data.net.NetLog.note(
-                "tap ep=" + number +
-                    " row=" + (known?.sourceId ?: "none") +
-                    " key=" + (known?.episodes?.firstOrNull { it.number == number }?.key?.take(48) ?: "-") +
-                    " step=" + step +
-                    " -> " + (resolved?.url?.take(60) ?: "failed")
-            )
-            _playingEpisode.value = null
-            if (resolved == null) {
-                // Nothing in the chain has this episode. The answer is one line of our own
-                // text, and it says which thing went wrong: a challenge, a page with no
-                // player, or an episode no source ever listed are three different problems.
-                val declined = known?.sourceId?.let {
-                    com.youssef.sukun.data.source.Sources.byId(it).lastDecline
+                // The row's own source is asked only when that source is allowed to play. A
+                // witanime row is a list row: its page mounts no player, so asking it is what put
+                // every tap on «الصفحة لا تعرض مشغّلًا لهذه الحلقة».
+                val canPlay = known?.sourceId?.let { id ->
+                    com.youssef.sukun.data.source.Sources.streamSources.any { it.id == id }
+                } == true
+                val fromRow =
+                    if (known != null && canPlay &&
+                        known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID
+                    ) {
+                        com.youssef.sukun.data.source.Streams.playFrom(known, number)
+                    } else null
+                val resolved = fromResolver
+                    ?: fromRow
+                    ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
+                // One Diagnostics line per tap: which source listed the row, which episode key it
+                // carries, which step answered or died. It is the only way a phone can tell us.
+                val step = when {
+                    fromResolver != null -> "resolver"
+                    fromRow != null -> "row:" + known?.sourceId
+                    resolved != null -> "search"
+                    else -> "none"
                 }
-                _episodeMessage.value = com.youssef.sukun.data.source.TapFailure.describe(
-                    decline = declined,
-                    hadRow = known?.episodes?.any { it.number == number } == true
+                com.youssef.sukun.data.net.NetLog.note(
+                    "tap ep=" + number +
+                        " row=" + (known?.sourceId ?: "none") +
+                        " key=" + (known?.episodes?.firstOrNull { it.number == number }?.key?.take(48) ?: "-") +
+                        " step=" + step +
+                        " declined=" + (com.youssef.sukun.data.source.Streams.lastChainDecline ?: "-") +
+                        " -> " + (resolved?.url?.take(60) ?: "failed")
                 )
-            } else {
-                com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
-                _play.value = resolved
+                if (resolved == null) {
+                    // Nothing in the chain has this episode. The answer is one line of our own
+                    // text, and it says which thing went wrong: a challenge, a page with no
+                    // player, or an episode no source ever listed are three different problems.
+                    //
+                    // The row's own source is only quoted when it was actually asked. A list-only
+                    // source never was, so its state would name the wrong step: what failed is the
+                    // stream chain, and the chain keeps its own last word for exactly this line.
+                    val declined = if (known != null && canPlay) {
+                        com.youssef.sukun.data.source.Sources.byId(known.sourceId).lastDecline
+                    } else {
+                        com.youssef.sukun.data.source.Streams.lastChainDecline?.substringAfter('|')
+                    }
+                    _episodeMessage.value = com.youssef.sukun.data.source.TapFailure.describe(
+                        decline = declined,
+                        hadRow = known?.episodes?.any { it.number == number } == true
+                    )
+                } else {
+                    com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
+                    _play.value = resolved
+                }
+            } finally {
+                _playingEpisode.value = null
             }
         }
     }
