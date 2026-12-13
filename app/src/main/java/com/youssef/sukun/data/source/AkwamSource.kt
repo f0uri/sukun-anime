@@ -122,6 +122,7 @@ class AkwamSource(private val context: Context) : StreamSource {
     /** Reads the sitemaps and rewrites the local copy. Safe to call from the background. */
     suspend fun refresh(): List<SourceShow> = withContext(Dispatchers.IO) {
         val deadline = System.currentTimeMillis() + REFRESH_BUDGET_MS
+        val previous = (cached().ifEmpty { snapshot() }).associateBy { it.id }
         val shows = ArrayList<SourceShow>()
         var complete = true
         for (file in SITEMAPS) {
@@ -143,15 +144,19 @@ class AkwamSource(private val context: Context) : StreamSource {
                 break
             }
             AkwamCatalogue.parseSitemap(xml, BASE).forEach { entry ->
+                // The sitemap carries no posters, so whatever the snapshot or the last
+                // refresh already knows about this title is kept: a refresh must never
+                // strip the covers off a working grid.
+                val known = previous[entry.url]
                 shows.add(
                     SourceShow(
                         id = entry.url,
-                        title = entry.title,
-                        cover = "",
+                        title = known?.title ?: entry.title,
+                        cover = known?.cover ?: entry.cover,
                         // The sitemap only lists pages that exist, so each one has a page
                         // to open. An empty episode list is reported on the detail screen.
                         episodes = 1,
-                        year = entry.year
+                        year = known?.year ?: entry.year
                     )
                 )
             }
@@ -243,10 +248,11 @@ class AkwamSource(private val context: Context) : StreamSource {
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val url = item.optString("url")
             if (url.isEmpty()) return@mapNotNull null
+            val poster = item.optString("p")
             SourceShow(
                 id = url,
                 title = item.optString("title"),
-                cover = "",
+                cover = if (poster.isEmpty()) "" else AkwamCatalogue.POSTER_HOST + poster,
                 episodes = 1,
                 year = item.optInt("year", 0)
             )
@@ -260,7 +266,7 @@ class AkwamSource(private val context: Context) : StreamSource {
             SourceShow(
                 id = entry.url,
                 title = entry.title,
-                cover = "",
+                cover = entry.cover,
                 episodes = 1,
                 year = entry.year
             )
@@ -276,6 +282,10 @@ class AkwamSource(private val context: Context) : StreamSource {
                         put("url", show.id)
                         put("title", show.title)
                         put("year", show.year)
+                        // The path only: the host is the same for every poster.
+                        if (show.cover.isNotEmpty()) {
+                            put("p", show.cover.removePrefix(AkwamCatalogue.POSTER_HOST))
+                        }
                     }
                 )
             }
