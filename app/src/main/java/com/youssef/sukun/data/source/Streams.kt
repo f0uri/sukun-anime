@@ -170,7 +170,17 @@ object Streams {
      */
     internal fun namesFor(rowTitle: String?, titles: List<String>): List<String> {
         val names = ArrayList<String>(titles.size + 1)
-        rowTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { names.add(it) }
+        val row = rowTitle?.trim().orEmpty()
+        if (row.isNotEmpty() && agreesWith(row, titles)) {
+            names.add(row)
+        } else if (row.isNotEmpty()) {
+            // The row's title is only a name for this show when it shares a name with it. A
+            // row that belongs to another show - which is how every show became Frieren - is
+            // not allowed to lead the search, because leading it makes the wrong show play.
+            com.youssef.sukun.data.net.NetLog.note(
+                "play: the row says \"" + row.take(60) + "\", which is not a name of this show, so it is not used"
+            )
+        }
         for (title in titles) {
             val clean = title.trim()
             if (clean.isEmpty()) continue
@@ -178,6 +188,16 @@ object Streams {
             names.add(clean)
         }
         return names
+    }
+
+    /** Whether a row's title shares a name with the show being played. */
+    internal fun agreesWith(rowTitle: String, titles: List<String>): Boolean {
+        val here = Catalogue.normalised(rowTitle)
+        if (here.length < 3) return false
+        return titles.any { title ->
+            val wanted = Catalogue.normalised(title)
+            wanted.length >= 3 && (wanted.contains(here) || here.contains(wanted))
+        }
     }
 
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? =

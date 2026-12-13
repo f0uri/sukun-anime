@@ -26,4 +26,34 @@ class EpisodeListCacheRuleTest {
     fun theFirstListForAShowAlwaysWins() {
         assertTrue(EpisodeListCache.wins(held = 0, arriving = 1))
     }
+
+    private fun entry(title: String, rows: Int) = EpisodeListCache.Entry(
+        showKey = "15417",
+        sourceId = "witanime",
+        showId = "sousou-no-frieren",
+        showTitle = title,
+        titles = listOf(title),
+        rows = (1..rows).map { SourceEpisode(it, "الحلقة " + it, "https://witanime.site/watch/x/" + it) },
+        at = 0L
+    )
+
+    @Test
+    fun aListThatBelongsToAnotherShowNeverWinsHoweverLongItIs() {
+        // Frieren's 28 rows were stored under other shows and no correct two-row list could
+        // ever displace them, because only the length was compared.
+        val wrong = entry("Sousou no Frieren", 28)
+        val right = entry("Outlaw Star", 2)
+
+        assertTrue("the wrong show's list won again", EpisodeListCache.wins(wrong, right))
+        assertTrue(!EpisodeListCache.wins(right, wrong))
+    }
+
+    @Test
+    fun theSameShowStillKeepsTheFullerList() {
+        val short = entry("Outlaw Star", 9)
+        val long = entry("Outlaw Star", 11)
+
+        assertTrue(!EpisodeListCache.wins(short, long))
+        assertTrue(EpisodeListCache.wins(long, short))
+    }
 }
