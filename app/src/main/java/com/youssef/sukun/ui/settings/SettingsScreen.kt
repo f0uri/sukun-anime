@@ -61,7 +61,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onThemeChanged: (Boolean) -> Unit
+    onThemeChanged: (Boolean) -> Unit,
+    onOpenDiagnostics: () -> Unit = {}
 ) {
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
     val autoUpdate by viewModel.autoUpdate.collectAsState()
@@ -312,6 +313,13 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+
+        NaghmaRow(
+            title = stringResource(R.string.diagnostics_title),
+            subtitle = stringResource(R.string.diagnostics_sub),
+            onClick = onOpenDiagnostics,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
 
         // The last crash, if there was one, so it can be sent instead of guessed at.
         val context = androidx.compose.ui.platform.LocalContext.current

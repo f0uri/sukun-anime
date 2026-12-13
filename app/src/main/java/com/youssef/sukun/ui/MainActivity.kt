@@ -78,6 +78,7 @@ import com.youssef.sukun.ui.library.LibraryScreen
 import com.youssef.sukun.ui.library.LibraryViewModel
 import com.youssef.sukun.ui.schedule.ScheduleScreen
 import com.youssef.sukun.ui.schedule.ScheduleViewModel
+import com.youssef.sukun.ui.settings.DiagnosticsScreen
 import com.youssef.sukun.ui.settings.SettingsScreen
 import com.youssef.sukun.ui.watch.BrowseScreen
 import com.youssef.sukun.ui.watch.Playback
@@ -336,13 +337,20 @@ fun AnimeRadarApp() {
                     composable("settings") {
                         SettingsScreen(
                             viewModel = settingsViewModel,
-                            onThemeChanged = { isDark -> isDarkTheme = isDark }
+                            onThemeChanged = { isDark -> isDarkTheme = isDark },
+                            onOpenDiagnostics = {
+                                navController.navigate("diagnostics") { launchSingleTop = true }
+                            }
                         )
                     }
 
                     // Huge library: full screen, NOT a 4th tab.
+                    composable("diagnostics") {
+                        DiagnosticsScreen(onBack = { navController.popBackStack() })
+                    }
                     composable("catalog") {
                         BrowseScreen(
+                            films = true,
                             onPlay = { navController.navigate("player") { launchSingleTop = true } },
                             onOpenBrowser = {
                                 fallbackTitle = null

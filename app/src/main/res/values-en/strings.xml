@@ -276,4 +276,6 @@
     <string name="category_all">All</string>
     <string name="copy_crash_report">Copy crash report</string>
     <string name="copy_crash_report_sub">The last recorded crash, copy and send it</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_sub">The last network operations and their state</string>
 </resources>

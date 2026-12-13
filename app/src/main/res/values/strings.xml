@@ -276,4 +276,6 @@
     <string name="category_all">الكل</string>
     <string name="copy_crash_report">نسخ تقرير الخطأ</string>
     <string name="copy_crash_report_sub">آخر خطأ مسجل، انسخه وأرسله</string>
+    <string name="diagnostics_title">التشخيص</string>
+    <string name="diagnostics_sub">آخر عمليات الشبكة وحالتها</string>
 </resources>

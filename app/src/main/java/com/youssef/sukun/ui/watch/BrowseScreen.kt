@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun BrowseScreen(
+    films: Boolean = false,
     onPlay: () -> Unit,
     onOpenBrowser: (String) -> Unit,
     onBrowserFallback: (String) -> Unit
@@ -65,7 +66,6 @@ fun BrowseScreen(
     val colors = naghmaColors()
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf(0) }
     var entries by remember { mutableStateOf<List<Pair<StreamSource, SourceShow>>>(emptyList()) }
     var episodes by remember { mutableStateOf<List<SourceEpisode>>(emptyList()) }
     var openShow by remember { mutableStateOf<Pair<StreamSource, SourceShow>?>(null) }
@@ -73,14 +73,14 @@ fun BrowseScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
 
-    LaunchedEffect(section, retry) {
+    LaunchedEffect(films, retry) {
         loading = true
         message = null
         openShow = null
         episodes = emptyList()
         val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
         var failed = false
-        val wanted = if (section == 0) Sources.animeSources else Sources.filmSources
+        val wanted = if (films) Sources.filmSources else Sources.animeSources
         try {
             for (source in wanted) {
                 if (source.browserOnly) continue
@@ -104,8 +104,7 @@ fun BrowseScreen(
             loading = false
             message = when {
                 loaded.isNotEmpty() -> null
-                failed && section == 1 -> "تعذر تحميل الأفلام"
-                failed -> "تعذر تحميل الأنمي"
+                failed -> "تعذر التحميل"
                 else -> "لا يوجد شيء هنا"
             }
         }
@@ -113,34 +112,6 @@ fun BrowseScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Spacer(Modifier.statusBarsPadding())
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("أنمي", "أفلام ومسلسلات").forEachIndexed { index, label ->
-                val selected = index == section
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) colors.acc else colors.card)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { section = index }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) colors.on else colors.ink,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
