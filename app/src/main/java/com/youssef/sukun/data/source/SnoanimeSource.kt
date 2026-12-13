@@ -30,7 +30,7 @@ object SnoanimeSource : StreamSource {
     private const val BASE = "https://snoanime.net"
     private const val API = "$BASE/api/anime_proxy.php"
 
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()

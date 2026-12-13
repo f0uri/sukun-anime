@@ -48,7 +48,7 @@ object ShahiidSource : StreamSource {
     /** How far into the show listing a scan goes. The listing is short: it 404s by page 8. */
     private const val CATALOGUE_PAGES = 40
 
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .callTimeout(20, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

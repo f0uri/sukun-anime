@@ -65,7 +65,7 @@ object TrailerStreamResolver {
         isLenient = true
     }
 
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

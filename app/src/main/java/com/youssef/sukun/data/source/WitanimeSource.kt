@@ -106,7 +106,7 @@ object WitanimeSource : StreamSource {
         )
     }
 
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

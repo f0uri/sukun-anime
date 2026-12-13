@@ -22,7 +22,7 @@ object AkwamHttp {
 
     fun client(context: Context): OkHttpClient {
         client?.let { return it }
-        val built = OkHttpClient.Builder()
+        val built = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .sslSocketFactory(context.sslContext().socketFactory, context.trustManager())

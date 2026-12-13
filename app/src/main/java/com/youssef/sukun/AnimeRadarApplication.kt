@@ -38,7 +38,7 @@ class AnimeRadarApplication : Application() {
         // Initialize Coil with OkHttp (no logging interceptor: it logged full
         // response bodies even in release builds, and logging-interceptor is
         // debugImplementation-only so it must not be referenced here)
-        val okHttpClient = OkHttpClient.Builder().build()
+        val okHttpClient = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns).build()
 
         SingletonImageLoader.setSafe {
             ImageLoader.Builder(it)

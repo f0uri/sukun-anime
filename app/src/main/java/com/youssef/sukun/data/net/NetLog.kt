@@ -23,7 +23,14 @@ object NetLog {
             get() = (if (finishedAt == 0L) System.currentTimeMillis() else finishedAt) - startedAt
     }
 
-    private const val LIMIT = 30
+    /**
+     * How much of the recent past Diagnostics keeps.
+     *
+     * Thirty was too few: one tap walks four sources, and each one leaves several lines, so
+     * the first source of the chain fell out of the buffer before anyone could read it. A
+     * paste that is missing a source is worse than no paste, because it looks complete.
+     */
+    private const val LIMIT = 80
     private val entries = ArrayDeque<Entry>()
     private var nextId = 1L
 

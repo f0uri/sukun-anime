@@ -27,7 +27,7 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         return try {
             val database = AnimeDatabase.getDatabase(applicationContext)
-            val httpClient = OkHttpClient.Builder().build()
+            val httpClient = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns).build()
             val anilistClient = AniListApiClient(httpClient)
             val jikanClient = JikanApiClient(httpClient)
             val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())

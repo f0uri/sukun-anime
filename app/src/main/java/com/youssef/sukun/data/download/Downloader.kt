@@ -23,7 +23,7 @@ object Downloader {
      * A big file needs a patient client: no whole-call ceiling, but a read that stalls for
      * thirty seconds is still a dead connection.
      */
-    val client: OkHttpClient = OkHttpClient.Builder()
+    val client: OkHttpClient = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
