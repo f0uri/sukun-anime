@@ -140,33 +140,6 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
             }
         }
 
-        if (query.isBlank() && latest.isNotEmpty()) {
-            Text(
-                text = "أحدث الأفلام",
-                color = colors.ink,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                fontSize = 17.sp,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp)
-            )
-            androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                latest.forEach { film ->
-                    item {
-                        Box(modifier = Modifier.width(112.dp)) {
-                            MediaGridCard(
-                                poster = film.cover.ifEmpty { null },
-                                title = film.title,
-                                subtitle = null,
-                                onClick = { onOpen(film) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         when {
             loading -> Text(
                 text = "جارٍ التحميل",
@@ -187,6 +160,34 @@ fun FilmsScreen(onOpen: (SourceShow) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (query.isBlank() && latest.isNotEmpty()) {
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "أحدث الأفلام",
+                            color = colors.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)
+                        )
+                    }
+                    items(latest, key = { "latest-" + it.id }) { film ->
+                        MediaGridCard(
+                            poster = film.cover.ifEmpty { null },
+                            title = film.title,
+                            subtitle = null,
+                            onClick = { onOpen(film) }
+                        )
+                    }
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "تصفح الأفلام",
+                            color = colors.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp)
+                        )
+                    }
+                }
                 items(shows, key = { it.id }) { show ->
                     MediaGridCard(
                         poster = show.cover.ifEmpty { null },

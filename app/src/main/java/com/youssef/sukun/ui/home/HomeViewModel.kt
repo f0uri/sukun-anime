@@ -104,7 +104,8 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
             val result = fetchGridPage(category, 1)
             if (_category.value != category) return@launch
             result.onSuccess { (items, hasNext) ->
-                _gridItems.value = items
+                // The catalogue leads with a run of episodes, not with a one-episode pilot.
+                _gridItems.value = SearchRank.rank(items)
                 gridHasNext = hasNext
             }.onFailure {
                 _error.value = "تعذر الاتصال بالخادم"
@@ -127,7 +128,7 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
                     if (items.isNotEmpty()) {
                         gridPage = nextPage
                         _gridItems.value =
-                            (_gridItems.value + items).distinctBy { it.id }
+                            (_gridItems.value + SearchRank.rank(items)).distinctBy { it.id }
                     }
                     gridHasNext = hasNext && items.isNotEmpty()
                 }
@@ -262,5 +263,36 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
 
     fun clearLatestPlay() {
         _latestPlay.value = null
+    }
+
+    /**
+     * The anime id behind a latest-episode card, so tapping it opens the show's page.
+     *
+     * A rail card comes from a source post, which carries no AniList id. The title is used
+     * to find the entry to open, and the best match is the main run: a TV run before an OVA
+     * or a film, then the longer run. That lookup decides which page opens, never which
+     * episodes belong to it.
+     */
+    fun openLatestEpisode(entry: com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) {
+        viewModelScope.launch {
+            val found = repository.searchNetwork(entry.title)
+                .getOrNull()
+                .orEmpty()
+                .filter { it.titleRomaji.isNotBlank() || !it.titleEnglish.isNullOrBlank() }
+                .sortedWith(
+                    compareBy(
+                        { SearchRank.tier(it.format) },
+                        { -(it.episodes ?: 0) }
+                    )
+                )
+            found.firstOrNull()?.let { _openAnimeId.value = it.id }
+        }
+    }
+
+    private val _openAnimeId = MutableStateFlow<Int?>(null)
+    val openAnimeId: StateFlow<Int?> = _openAnimeId
+
+    fun clearOpenAnime() {
+        _openAnimeId.value = null
     }
 }
