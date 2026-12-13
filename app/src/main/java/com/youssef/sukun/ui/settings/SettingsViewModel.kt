@@ -155,7 +155,7 @@ class SettingsViewModel(private val context: Context) : ViewModel() {
     /** Fetches (version, notes, apkUrl) of the latest GitHub release. */
     private suspend fun fetchLatestRelease(): Triple<String, String?, String> =
         withContext(Dispatchers.IO) {
-            val conn = (URL("https://api.github.com/repos/f0uri/anime-radar/releases/latest").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://api.github.com/repos/f0uri/sukun-anime/releases/latest").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = 15000
@@ -180,6 +180,11 @@ class SettingsViewModel(private val context: Context) : ViewModel() {
                 if (tag.isEmpty()) {
                     _updateState.value = UpdateState.Error(R.string.update_error_read_version)
                 } else if (isNewerVersion(tag, current)) {
+                    if (downloadUrl.isEmpty()) {
+                        // A release without a usable apk is not something to offer.
+                        _updateState.value = UpdateState.Error(R.string.update_error_read_version)
+                        return@launch
+                    }
                     val available = UpdateState.UpdateAvailable(tag, notes, downloadUrl)
                     _updateState.value = available
                     _availableUpdate.value = available
@@ -188,9 +193,9 @@ class SettingsViewModel(private val context: Context) : ViewModel() {
                     _availableUpdate.value = null
                 }
             } catch (e: Exception) {
+                // A check that could not reach GitHub must never read as "you are up to
+                // date"; the failure stays on screen until the next attempt.
                 _updateState.value = UpdateState.Error(R.string.update_error_check)
-                kotlinx.coroutines.delay(3000)
-                _updateState.value = UpdateState.Idle
             }
         }
     }
