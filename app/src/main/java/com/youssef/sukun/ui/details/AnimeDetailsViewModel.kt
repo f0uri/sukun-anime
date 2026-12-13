@@ -97,17 +97,26 @@ class AnimeDetailsViewModel(
         refresh()
     }
 
-    /** Asks the playing chain which episodes this title has. Runs once per title. */
-    fun loadEpisodes(title: String) {
+    /**
+     * The rows exist the moment the screen does: the count AniList gave us is the list, so
+     * nothing here waits on a source answering. The chain then lends its titles if it has
+     * them, and every source it asked is recorded in Diagnostics.
+     */
+    fun loadEpisodes(title: String, episodeCount: Int) {
         if (episodesLoaded || title.isBlank()) return
         episodesLoaded = true
-        _episodesLoading.value = true
+        _episodes.value = com.youssef.sukun.data.source.EpisodeRows.build(episodeCount, emptyList())
+        _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
             val listing = com.youssef.sukun.data.source.Streams.episodeList(title)
-            _episodes.value = listing?.episodes.orEmpty()
+            val rows = com.youssef.sukun.data.source.EpisodeRows.build(
+                episodeCount,
+                listing?.episodes.orEmpty()
+            )
+            _episodes.value = rows
             _episodesLoading.value = false
-            if (listing == null) _episodeMessage.value = "لا توجد حلقات متاحة"
+            if (rows.isEmpty()) _episodeMessage.value = "لا توجد حلقات متاحة"
         }
     }
 

@@ -128,7 +128,7 @@ fun AnimeDetailsSheet(
     // The rows come from the chain that plays, so the list is asked for once the title is
     // known, and a resolved stream is handed straight to the player.
     LaunchedEffect(anime?.id) {
-        anime?.let { viewModel.loadEpisodes(displayTitle(it)) }
+        anime?.let { viewModel.loadEpisodes(displayTitle(it), it.episodes ?: 0) }
     }
     LaunchedEffect(playRequest) {
         playRequest?.let {

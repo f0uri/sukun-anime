@@ -50,7 +50,13 @@ object Streams {
                     else EpisodeListing(source.id, show.title, episodes)
                 }.getOrNull()
             }
-            if (listing != null) return listing
+            if (listing != null) {
+                com.youssef.sukun.data.net.NetLog.note(
+                    "episodes " + source.id + ": " + listing.episodes.size + " rows"
+                )
+                return listing
+            }
+            com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
         }
         return null
     }
@@ -61,7 +67,11 @@ object Streams {
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching { attempt(source, title, episode) }.getOrNull()
             }
-            if (resolved != null) return resolved
+            if (resolved != null) {
+                com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
+                return resolved
+            }
+            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": refused or missing")
         }
         return null
     }
