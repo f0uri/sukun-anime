@@ -75,7 +75,14 @@ object Sources {
     val context: android.content.Context? get() = appContext
 
     /** Order matters: the first source that answers wins, and the default is the first. */
-    private val anime: List<StreamSource> = listOf(Anime4upSource, SnoanimeSource, WitanimeSource)
+    /**
+     * witanime first, then shahiid, then the rest. witanime is the one he uses and trusts;
+     * shahiid answers a plain client and is read directly; the two that follow are the
+     * fallbacks. witanime needs the browser, so the episode walk skips it until its own
+     * resolver is in, and shahiid is the first source that actually answers.
+     */
+    private val anime: List<StreamSource> =
+        listOf(WitanimeSource, ShahiidSource, Anime4upSource, SnoanimeSource)
 
     private var films: StreamSource? = null
 
