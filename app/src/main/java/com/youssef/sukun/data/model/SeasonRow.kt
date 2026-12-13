@@ -50,10 +50,13 @@ object SeasonRow {
         val ordered = members.values.sortedWith(
             compareBy({ it.seasonYear ?: Int.MAX_VALUE }, { it.id })
         )
+        // The earliest entry names the show, so "Show 2nd Season" against it leaves
+        // "2nd Season" and the first season itself falls back to its year.
+        val base = ordered.first().title
         return ordered.mapIndexed { index, entry ->
             Chip(
                 id = entry.id,
-                label = labelOf(entry, current, index + 1),
+                label = labelOf(entry, base, index + 1),
                 selected = entry.id == current.id
             )
         }
@@ -64,9 +67,9 @@ object SeasonRow {
      * best ("2nd Season"), and when that leaves nothing the year, and when there is no year
      * the position in the row.
      */
-    private fun labelOf(entry: Entry, current: Entry, position: Int): String {
+    private fun labelOf(entry: Entry, showTitle: String, position: Int): String {
         val own = entry.title.trim()
-        val base = current.title.trim()
+        val base = showTitle.trim()
         // "Show 2nd Season" against "Show" leaves "2nd Season"; "Show" against "Show" leaves
         // nothing, which is the case the year is for.
         val remainder = if (base.isNotEmpty() && own.startsWith(base, ignoreCase = true)) {
