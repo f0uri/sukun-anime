@@ -8,9 +8,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +62,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerScreen(onClose: () -> Unit) {
     val colors = naghmaColors()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val playing by Playback.playing.collectAsState()
     val position by Playback.position.collectAsState()
     val duration by Playback.duration.collectAsState()
@@ -89,30 +93,62 @@ fun PlayerScreen(onClose: () -> Unit) {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        val engine = Playback.player
-        if (engine != null) {
-            val surfaceContext = androidx.compose.ui.platform.LocalContext.current
-            // One view for the life of this screen, inflated from a layout that uses a
-            // TextureView. Two things were wrong before: the surface was a SurfaceView,
-            // which the device can composite black behind Compose, and the player was
-            // assigned inside the factory, so a recreated view could leave the engine
-            // drawing into a surface that no longer existed.
-            val playerView = remember(surfaceContext) {
-                (android.view.LayoutInflater.from(surfaceContext)
-                    .inflate(R.layout.view_player_surface, null) as androidx.media3.ui.PlayerView)
+        val videoWidth by Playback.videoWidth.collectAsState()
+        val videoHeight by Playback.videoHeight.collectAsState()
+        // The engine writes straight into this TextureView. A PlayerView used to sit in
+        // between and owned the surface, the aspect and the detach path; a frame that never
+        // arrived had three places to hide. Now the view that draws is the view the engine
+        // holds, and its own surface callback is what tells Diagnostics whether it was ever
+        // given a size.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val ratio = if (videoWidth > 0 && videoHeight > 0) {
+                videoWidth.toFloat() / videoHeight.toFloat()
+            } else {
+                16f / 9f
             }
-            DisposableEffect(engine, playerView) {
-                playerView.player = engine
-                onDispose { playerView.player = null }
-            }
-            AndroidView(
-                factory = { playerView },
-                update = { view -> if (view.player !== engine) view.player = engine },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { controls = !controls }
+            val maxRatio = constraints.maxWidth.toFloat() / constraints.maxHeight.toFloat()
+            val fitted = if (ratio >= maxRatio) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()
+            val texture = remember {
+                android.view.TextureView(context).apply {
+                    surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(
+                            surface: android.graphics.SurfaceTexture,
+                            width: Int,
+                            height: Int
+                        ) {
+                            com.youssef.sukun.data.net.NetLog.note(
+                                "player: texture available " + width + "x" + height
+                            )
+                            Playback.attachSurface(this@apply)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(
+                            surface: android.graphics.SurfaceTexture,
+                            width: Int,
+                            height: Int
+                        ) {
+                            com.youssef.sukun.data.net.NetLog.note(
+                                "player: texture sized " + width + "x" + height
+                            )
+                        }
+
+                        override fun onSurfaceTextureDestroyed(
+                            surface: android.graphics.SurfaceTexture
+                        ): Boolean {
+                            Playback.detachSurface()
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) = Unit
                     }
+                }
+            }
+            DisposableEffect(texture) {
+                onDispose { Playback.detachSurface() }
+            }
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { texture },
+                modifier = fitted.aspectRatio(ratio)
             )
         }
 

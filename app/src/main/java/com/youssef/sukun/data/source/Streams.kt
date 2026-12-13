@@ -23,9 +23,11 @@ object Streams {
     /** The episode rows a title has, from the first source in this chain that has them. */
     data class EpisodeListing(
         val sourceId: String,
-        val showTitle: String,
+        val show: SourceShow,
         val episodes: List<SourceEpisode>
-    )
+    ) {
+        val showTitle: String get() = show.title
+    }
 
     /**
      * The list the details screen shows, taken from the same walk that plays an episode:
@@ -47,7 +49,7 @@ object Streams {
                         ?: return@runCatching null
                     val episodes = source.episodes(show).sortedBy { it.number }
                     if (episodes.isEmpty()) null
-                    else EpisodeListing(source.id, show.title, episodes)
+                    else EpisodeListing(source.id, show, episodes)
                 }.getOrNull()
             }
             if (listing != null) {
@@ -59,6 +61,31 @@ object Streams {
             com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
         }
         return null
+    }
+
+    /**
+     * Plays a row through the source that listed it, with that row's own address.
+     *
+     * This is the path that must be tried first: the row came from a specific source and
+     * carries that source's own episode key, so nothing has to be searched for again. A
+     * late title search is what made a tap fail on a network where the catalogue call is
+     * refused, even though the episode itself was known.
+     */
+    suspend fun playFrom(listing: EpisodeListing, number: Int): ResolvedStream? {
+        val source = Sources.byId(listing.sourceId)
+        val episode = listing.episodes.firstOrNull { it.number == number } ?: return null
+        val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
+            runCatching {
+                source.stream(listing.show, episode)?.let {
+                    ResolvedStream(it.url, it.hls, it.quality, source.id, listing.show.title)
+                }
+            }.getOrNull()
+        }
+        com.youssef.sukun.data.net.NetLog.note(
+            if (resolved == null) "play " + source.id + ": row failed"
+            else "play " + source.id + ": served the row"
+        )
+        return resolved
     }
 
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
