@@ -39,16 +39,6 @@ class AkwamSource(private val context: Context) : StreamSource {
     override fun isStreamFrame(url: String): Boolean = false
     override suspend fun resolve(embedUrl: String): String? = null
 
-    /** A plain client with a normal user agent: no media trust store is involved here. */
-    private val client = OkHttpClient.Builder()
-        // A call that never returns would leave the screen waiting with no exception, so
-        // the whole call has a ceiling of its own, not just each read.
-        .callTimeout(20, TimeUnit.SECONDS)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .cookieJar(browserCookies)
-        .build()
-
     /**
      * The site answers a plain client with a challenge. The browser passes it, and the
      * cookie it wins is what the plain client then sends, so both read the same site.
@@ -66,6 +56,16 @@ class AkwamSource(private val context: Context) : StreamSource {
             cookies.forEach { BrowserFetch.keepCookie(url.toString(), it.toString()) }
         }
     }
+
+    /** A plain client with a normal user agent: no media trust store is involved here. */
+    private val client = OkHttpClient.Builder()
+        // A call that never returns would leave the screen waiting with no exception, so
+        // the whole call has a ceiling of its own, not just each read.
+        .callTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .cookieJar(browserCookies)
+        .build()
 
     private val cacheFile: File get() = File(context.filesDir, "akwam-catalogue.json")
 
@@ -131,7 +131,7 @@ class AkwamSource(private val context: Context) : StreamSource {
                 complete = false
                 break
             }
-            val xml = text("$BASE/sitemap/$file")
+            var xml = text("$BASE/sitemap/$file")
             if (xml == null) {
                 // The plain client was refused. Let the browser load the site once and
                 // try the same request again with the cookies it won.
