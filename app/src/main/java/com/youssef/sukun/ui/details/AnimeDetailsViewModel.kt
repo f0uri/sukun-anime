@@ -282,17 +282,6 @@ class AnimeDetailsViewModel(
                 val from = com.youssef.sukun.data.source.Sources.byId(found.sourceId).label
                 noteFor(asked, why, from)
             }
-            // A list the phone read from witanime is handed to the resolver, so the next
-            // device does not have to read it in a browser at all. Fire and forget.
-            if (found != null && found.sourceId == "witanime" && found.episodes.isNotEmpty()) {
-                com.youssef.sukun.data.net.ResolverClient.postEpisodes(
-                    anilistId = animeId,
-                    source = "witanime",
-                    ref = "https://witanime.site/anime/" + found.show.id,
-                    title = found.show.title,
-                    episodes = found.episodes
-                )
-            }
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
                 found?.episodes.orEmpty()

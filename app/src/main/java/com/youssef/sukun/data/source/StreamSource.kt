@@ -92,10 +92,9 @@ object Sources {
 
     /** Order matters: the first source that answers wins, and the default is the first. */
     /**
-     * witanime first, then shahiid, then the rest. witanime is the one he uses and trusts;
-     * shahiid answers a plain client and is read directly; the two that follow are the
-     * fallbacks. witanime needs the browser, so the episode walk skips it until its own
-     * resolver is in, and shahiid is the first source that actually answers.
+     * The measured order: snoanime first (18 of 20 back-catalogue episodes, ~1.9 s median),
+     * then anime4up (12 of 20 by page read, 17 of 20 through the megamax resolver), then
+     * shahiid, whose embeds carry no native stream but whose lists still answer.
      */
     private val anime: List<StreamSource> =
         // Measured on 20 back-catalogue episodes: snoanime played 18 of 20 at a median ~1.9 s
