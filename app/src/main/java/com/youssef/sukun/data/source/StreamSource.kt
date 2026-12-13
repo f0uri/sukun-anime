@@ -42,6 +42,15 @@ interface StreamSource {
 
     suspend fun catalogue(): List<SourceShow>
 
+    /**
+     * A source that finds a show by name itself, because it has no cheap catalogue to list.
+     *
+     * A browser source works this way: its own search page is read in the offscreen browser
+     * and the first show it answers is the one meant. Null means this source could not find
+     * the show, and the chain moves on.
+     */
+    suspend fun showFor(titles: List<String>): SourceShow? = null
+
     suspend fun episodes(show: SourceShow): List<SourceEpisode>
 
     suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream?

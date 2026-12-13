@@ -56,10 +56,15 @@ object Streams {
         chain: List<StreamSource> = Sources.animeSources
     ): EpisodeListing? {
         for (source in chain) {
-            if (source.browserOnly) continue
             val listing = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching {
-                    val show = pick(source.catalogue(), titles) ?: return@runCatching null
+                    // A browser source finds the show itself; the others are matched from
+                    // their catalogue.
+                    val show = if (source.browserOnly) {
+                        source.showFor(titles) ?: return@runCatching null
+                    } else {
+                        pick(source.catalogue(), titles) ?: return@runCatching null
+                    }
                     val episodes = source.episodes(show).sortedBy { it.number }
                     if (episodes.isEmpty()) null
                     else EpisodeListing(source.id, show, episodes)
@@ -106,7 +111,6 @@ object Streams {
 
     suspend fun forTitle(titles: List<String>, episode: Int): ResolvedStream? {
         for (source in Sources.animeSources) {
-            if (source.browserOnly) continue
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching { attempt(source, titles, episode) }.getOrNull()
             }
@@ -124,7 +128,11 @@ object Streams {
         titles: List<String>,
         episode: Int
     ): ResolvedStream? {
-        val show = pick(source.catalogue(), titles) ?: return null
+        val show = if (source.browserOnly) {
+            source.showFor(titles) ?: return null
+        } else {
+            pick(source.catalogue(), titles) ?: return null
+        }
         val wanted = source.episodes(show).firstOrNull { it.number == episode } ?: return null
         val stream = source.stream(show, wanted) ?: return null
         return ResolvedStream(stream.url, stream.hls, stream.quality, source.id, show.title)

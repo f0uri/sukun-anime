@@ -1,5 +1,7 @@
 package com.youssef.sukun.data.source
 
+import com.youssef.sukun.data.net.BrowserFetch
+import com.youssef.sukun.data.net.NetLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,6 +23,23 @@ object WitanimeSource : StreamSource {
     val referer: String = "https://witanime.site/"
     override val homeUrl: String = "https://witanime.site/"
 
+    /** The site's own search page, and one show link out of it. */
+    private const val SHOW_JS =
+        "(function(){var a=document.querySelector(\"a[href*='/anime/']\");" +
+            "return a? a.getAttribute('href')+'|'+a.textContent.trim():''})()"
+
+    /** Every watch link on a show page, as a JSON array of addresses. */
+    private const val EPISODES_JS =
+        "(function(){var o=[];document.querySelectorAll(\"a[href*='/watch/']\")" +
+            ".forEach(function(a){o.push(a.href)});return JSON.stringify(o)})()"
+
+    /** The frame an episode page mounts: the gate, or the embed it points at. */
+    private const val FRAME_JS =
+        "(function(){var f=document.querySelector('iframe');" +
+            "return f? f.src : ''})()"
+
+    private val WATCH_NUMBER = Regex("""/watch/[^/]+/(\d+)""")
+
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -33,9 +52,86 @@ object WitanimeSource : StreamSource {
     // A browser source has no catalogue of its own to list.
     override suspend fun catalogue(): List<SourceShow> = emptyList()
 
-    override suspend fun episodes(show: SourceShow): List<SourceEpisode> = emptyList()
+    /**
+     * The show, found through the site's own search, read in the offscreen browser.
+     *
+     * He asked for no screen he watches the site in: this is an extraction step. The page
+     * is loaded, one show link is read out of it, and the view is destroyed before anything
+     * is drawn.
+     */
+    override suspend fun showFor(titles: List<String>): SourceShow? = withContext(Dispatchers.IO) {
+        val context = Sources.context ?: return@withContext null
+        for (title in titles) {
+            if (title.isBlank()) continue
+            val url = "https://witanime.site/?s=" + android.net.Uri.encode(title)
+            val raw = runCatching { BrowserFetch.read(context, url, SHOW_JS, 25_000L) }.getOrNull()
+            if (raw.isNullOrBlank()) continue
+            val slug = raw.substringBefore('|').trim()
+            if (slug.isEmpty()) continue
+            val shown = raw.substringAfter('|', "").trim()
+            NetLog.note("witanime: found " + slug)
+            return@withContext SourceShow(
+                id = slug,
+                title = shown.ifEmpty { title },
+                cover = "",
+                episodes = 0,
+                year = 0
+            )
+        }
+        NetLog.note("witanime: no show found for the names given")
+        null
+    }
 
-    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+    /**
+     * A completed show's whole run, from its own page.
+     *
+     * The page carries one watch link per episode and the number is in the address, so the
+     * list is the site's own and the number is never a row's position.
+     */
+    override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
+        val context = Sources.context ?: return@withContext emptyList()
+        val url = if (show.id.startsWith("http")) show.id else "https://witanime.site/anime/" + show.id
+        val raw = runCatching { BrowserFetch.read(context, url, EPISODES_JS, 25_000L) }.getOrNull()
+        val rows = parseWatchLinks(raw)
+        NetLog.note("witanime: " + (if (rows.isEmpty()) "no list" else rows.size.toString() + " rows"))
+        rows
+    }
+
+    /** The watch links of a show page, each numbered by its own address. */
+    internal fun parseWatchLinks(raw: String?): List<SourceEpisode> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val array = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val rows = LinkedHashMap<Int, SourceEpisode>()
+        for (index in 0 until array.length()) {
+            val href = array.optString(index)
+            if (!href.contains("/watch/")) continue
+            val number = WATCH_NUMBER.find(href)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            rows.putIfAbsent(number, SourceEpisode(number, "الحلقة $number", href))
+        }
+        return rows.values.sortedBy { it.number }
+    }
+
+    /**
+     * The stream, from the episode's own page: the frame it mounts is the gate, and the
+     * gate answers the embed host only with this site as its referer.
+     */
+    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
+        withContext(Dispatchers.IO) {
+            val context = Sources.context ?: return@withContext null
+            val frame = runCatching {
+                BrowserFetch.read(context, episode.key, FRAME_JS, 30_000L)
+            }.getOrNull()?.trim()
+            if (frame.isNullOrBlank()) {
+                NetLog.note("witanime: the episode page mounted no frame")
+                return@withContext null
+            }
+            val file = resolve(frame)
+            if (file.isNullOrBlank()) {
+                NetLog.note("witanime: the frame gave no file")
+                return@withContext null
+            }
+            SourceStream(file, hls = file.contains(".m3u8"), quality = "")
+        }
 
     override fun searchUrl(query: String): String =
         "https://witanime.site/search?q=" + android.net.Uri.encode(query)
