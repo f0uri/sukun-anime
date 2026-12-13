@@ -120,7 +120,7 @@ class AnimeDetailsViewModel(
         if (_playingEpisode.value != null) return
         // A file already on the device plays from the device. The network is not asked.
         com.youssef.sukun.data.download.DownloadStore.localFileFor(title, number)?.let { local ->
-            Playback.rememberEpisode(title, number)
+            com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
             _playLocal.value = local to title
             return
         }
@@ -132,7 +132,7 @@ class AnimeDetailsViewModel(
             if (resolved == null) {
                 _episodeMessage.value = "تعذر تشغيل الحلقة"
             } else {
-                Playback.rememberEpisode(title, number)
+                com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
                 _play.value = resolved
             }
         }
