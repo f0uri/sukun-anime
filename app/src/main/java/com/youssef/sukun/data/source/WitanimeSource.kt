@@ -17,7 +17,8 @@ object WitanimeSource : StreamSource {
     override val id: String = "witanime"
     override val label: String = "Witanime"
     override val browserOnly: Boolean = true
-    override val referer: String = "https://witanime.site/"
+    /** The site the embed host accepts as the only referer. */
+    val referer: String = "https://witanime.site/"
     override val homeUrl: String = "https://witanime.site/"
 
     private const val UA =
