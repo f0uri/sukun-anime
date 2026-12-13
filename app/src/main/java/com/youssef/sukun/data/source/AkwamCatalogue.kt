@@ -90,7 +90,9 @@ object AkwamCatalogue {
         BOX.findAll(html).forEach { box ->
             val block = box.value
             val link = BOX_LINK.find(block)?.groupValues?.get(1) ?: return@forEach
+            // The site ships a placeholder for lazy loading; it is not a cover.
             val poster = BOX_POSTER.find(block)?.groupValues?.get(1).orEmpty()
+                .takeIf { !it.contains("placeholder") }.orEmpty()
             val alt = BOX_ALT.find(block)?.groupValues?.get(1).orEmpty()
             val title = alt.ifEmpty { link.substringAfterLast('/').replace('-', ' ') }.trim()
             if (title.isEmpty()) return@forEach
