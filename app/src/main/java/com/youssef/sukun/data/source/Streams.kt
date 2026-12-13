@@ -46,11 +46,10 @@ object Streams {
          */
         val declined: String? = null,
         /**
-         * True when a source did answer and its answer was refused because it could not be
-         * this entry's list. The screen says that in its own words: it is not the same as a
-         * source having nothing.
+         * True when the rows a source returned do not match the count AniList holds. The rows
+         * are still drawn; the screen says the counts disagree in one line.
          */
-        val refused: Boolean = false
+        val mismatch: Boolean = false
     ) {
         val showTitle: String get() = show.title
     }
@@ -78,7 +77,7 @@ object Streams {
         chain: List<StreamSource> = Sources.animeSources
     ): EpisodeListing? {
         var declined: String? = null
-        var refused = false
+        var mismatch = false
         lastRefused = false
         for (source in chain) {
             val listing = withTimeoutOrNull(PER_SOURCE_MS) {
@@ -92,25 +91,28 @@ object Streams {
                     }
                     val episodes = source.episodes(show).sortedBy { it.number }
                     if (episodes.isEmpty()) {
+                        // The only thing that may leave the screen empty: a source with no rows.
                         null
-                    } else if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
-                        // A list that cannot be this entry's list is refused here, before any
-                        // screen sees it, so a fast source cannot win by answering wrong.
-                        com.youssef.sukun.data.net.NetLog.note(
-                            "episodes " + source.id + ": refused " + episodes.size +
-                                " rows for " + knownCount
-                        )
-                        refused = true
-                        lastRefused = true
-                        null
-                    } else EpisodeListing(source.id, show, episodes)
+                    } else {
+                        // Rows a source actually returned are always drawn. The count AniList
+                        // holds is a hint for the shortfall line, never a gate: refusing real
+                        // rows hid episodes the source had, which is worse than a mismatch.
+                        if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
+                            mismatch = true
+                            com.youssef.sukun.data.net.NetLog.note(
+                                "episodes " + source.id + ": " + episodes.size +
+                                    " rows for " + knownCount + " (drawn anyway)"
+                            )
+                        }
+                        EpisodeListing(source.id, show, episodes)
+                    }
                 }.getOrNull()
             }
             if (listing != null) {
                 com.youssef.sukun.data.net.NetLog.note(
                     "episodes " + source.id + ": " + listing.episodes.size + " rows"
                 )
-                return listing.copy(declined = declined, refused = refused)
+                return listing.copy(declined = declined, mismatch = mismatch)
             }
             source.lastDecline?.let { declined = source.id + "|" + it }
             com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")

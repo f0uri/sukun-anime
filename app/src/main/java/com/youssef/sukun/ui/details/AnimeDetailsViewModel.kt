@@ -270,16 +270,11 @@ class AnimeDetailsViewModel(
             }
             val found = com.youssef.sukun.data.source.Streams.episodeList(titles, episodeCount)
             listing = found
-            val refused = found?.refused == true ||
-                (found == null && com.youssef.sukun.data.source.Streams.lastRefused)
-            if (refused) {
-                // A source answered with a list that cannot be this entry's list. Saying
-                // "no episodes" would be a lie of a different kind, so the reason is named,
-                // and no placeholder row is invented from the count either.
-                _episodeMessage.value = "قائمة مصدر لا تطابق عدد الحلقات، ولم تُعرض"
-                _episodes.value = emptyList()
-                _episodesLoading.value = false
-                return@launch
+            if (found?.mismatch == true) {
+                // The rows are drawn; the disagreement is said in one line. The count is a
+                // hint, never a gate that can empty the screen.
+                _episodeNote.value =
+                    "المصدر يعطي " + found.episodes.size + " حلقة، والسجل " + episodeCount
             }
             _episodeNote.value = found?.declined?.let { decline ->
                 val asked = decline.substringBefore('|')

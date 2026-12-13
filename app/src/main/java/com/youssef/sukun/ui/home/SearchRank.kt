@@ -34,7 +34,11 @@ object SearchRank {
     }
 
     fun rank(items: List<AnimeEntity>): List<AnimeEntity> =
-        items.withIndex()
+        items
+            // A music video is not a show and never belongs in a grid of shows: AniList lists
+            // them as their own entries with their own one-episode count.
+            .filter { !it.format.orEmpty().equals("MUSIC", ignoreCase = true) }
+            .withIndex()
             .sortedWith(
                 compareBy(
                     { tier(it.value.format) },
