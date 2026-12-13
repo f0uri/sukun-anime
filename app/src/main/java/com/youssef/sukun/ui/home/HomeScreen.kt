@@ -78,7 +78,8 @@ fun HomeScreen(
     onAnimeClick: (Int) -> Unit,
     onBrowseClick: () -> Unit,
     updateVersion: String? = null,
-    onUpdateClick: () -> Unit = {}
+    onUpdateClick: () -> Unit = {},
+    onPlayStream: (com.youssef.sukun.data.source.ResolvedStream) -> Unit = {}
 ) {
     val category by viewModel.category.collectAsState()
     val gridItems by viewModel.gridItems.collectAsState()
@@ -91,10 +92,20 @@ fun HomeScreen(
     val filter by viewModel.filter.collectAsState()
     val filterResults by viewModel.filterResults.collectAsState()
     val isFiltering by viewModel.isFiltering.collectAsState()
+    val latestEpisodes by viewModel.latestEpisodes.collectAsState()
+    val latestFilms by viewModel.latestFilms.collectAsState()
+    val latestPlay by viewModel.latestPlay.collectAsState()
     var showFilterSheet by remember { mutableStateOf(false) }
 
     val colors = naghmaColors()
     val isSearchMode = searchQuery.isNotBlank()
+
+    LaunchedEffect(latestPlay) {
+        latestPlay?.let {
+            onPlayStream(it)
+            viewModel.clearLatestPlay()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -340,14 +351,27 @@ fun HomeScreen(
             error != null && gridItems.isEmpty() -> ErrorBlock(
                 onRetry = { viewModel.refresh() }
             )
-            else -> AnimeGrid(
-                items = gridItems,
-                followedIds = followedIds,
-                onToggleFollow = { viewModel.toggleFollow(it) },
-                onAnimeClick = onAnimeClick,
-                onLoadMore = { viewModel.loadMoreGrid() },
-                modifier = Modifier.weight(1f)
-            )
+            else -> Column(modifier = Modifier.weight(1f)) {
+                // Newest first: the latest episodes and the latest films lead the screen.
+                if (!isSearchMode) {
+                    LatestEpisodesRail(
+                        episodes = latestEpisodes,
+                        onPlay = { viewModel.playLatestEpisode(it) }
+                    )
+                    LatestFilmsRail(
+                        films = latestFilms,
+                        onPlay = { viewModel.playLatestFilm(it) }
+                    )
+                }
+                AnimeGrid(
+                    items = gridItems,
+                    followedIds = followedIds,
+                    onToggleFollow = { viewModel.toggleFollow(it) },
+                    onAnimeClick = onAnimeClick,
+                    onLoadMore = { viewModel.loadMoreGrid() },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
@@ -522,7 +546,11 @@ private fun AnimeGridCard(
             color = colors.ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            // Two lines, not one: "Black Clover: S..." and "Black Clover: T..." are two
+            // different shows he cannot tell apart, and the title is the only thing on the
+            // card that says which.
+            maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 7.dp)
         )
@@ -577,5 +605,151 @@ private fun ErrorBlock(onRetry: () -> Unit) {
             selected = false,
             onClick = onRetry
         )
+    }
+}
+
+/**
+ * The newest episodes, in the order the site published them.
+ *
+ * One row per episode post, with its own number on the poster and the show's own name
+ * under it, so the rail says what came out rather than which shows exist.
+ */
+@Composable
+private fun LatestEpisodesRail(
+    episodes: List<com.youssef.sukun.data.source.Anime4upSource.LatestEpisode>,
+    onPlay: (com.youssef.sukun.data.source.Anime4upSource.LatestEpisode) -> Unit
+) {
+    if (episodes.isEmpty()) return
+    val colors = naghmaColors()
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "أحدث الحلقات",
+            color = colors.ink,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            episodes.forEach { episode ->
+                item {
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.card)
+                            .tapClickable { onPlay(episode) }
+                            .padding(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.fill)
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(episode.poster)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = episode.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xB3000000))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "الحلقة " + episode.episode,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Text(
+                            text = episode.title,
+                            color = colors.ink,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The newest films, in the site's own listing order, which is newest first. */
+@Composable
+private fun LatestFilmsRail(
+    films: List<com.youssef.sukun.data.source.SourceShow>,
+    onPlay: (com.youssef.sukun.data.source.SourceShow) -> Unit
+) {
+    if (films.isEmpty()) return
+    val colors = naghmaColors()
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(
+            text = "أحدث الأفلام",
+            color = colors.ink,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            films.forEach { film ->
+                item {
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.card)
+                            .tapClickable { onPlay(film) }
+                            .padding(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.fill)
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(film.cover)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = film.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Text(
+                            text = film.title,
+                            color = colors.ink,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(4.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

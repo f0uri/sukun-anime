@@ -125,11 +125,32 @@ class AnimeDetailsViewModel(
     fun loadEpisodes(title: String, episodeCount: Int) {
         if (episodesLoaded || title.isBlank()) return
         episodesLoaded = true
+        val titles = titlesFor(title)
+        // A list that was resolved once is shown straight away: resolving means loading a
+        // page in the browser, and the same show is opened again and again. The hourly
+        // refresh is what tops it up.
+        val kept = com.youssef.sukun.data.source.EpisodeListCache.get(appContext, animeId.toString())
+        if (kept != null && kept.rows.isNotEmpty()) {
+            listing = com.youssef.sukun.data.source.Streams.EpisodeListing(
+                sourceId = kept.sourceId,
+                show = com.youssef.sukun.data.source.SourceShow(
+                    id = kept.showId,
+                    title = kept.showTitle,
+                    cover = "",
+                    episodes = kept.rows.size,
+                    year = 0
+                ),
+                episodes = kept.rows
+            )
+            _episodes.value = kept.rows
+            _episodesLoading.value = false
+            return
+        }
         _episodes.value = com.youssef.sukun.data.source.EpisodeRows.build(episodeCount, emptyList())
         _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
-            val found = com.youssef.sukun.data.source.Streams.episodeList(titlesFor(title))
+            val found = com.youssef.sukun.data.source.Streams.episodeList(titles)
             listing = found
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
@@ -137,6 +158,20 @@ class AnimeDetailsViewModel(
             )
             _episodes.value = rows
             _episodesLoading.value = false
+            if (found != null && rows.isNotEmpty()) {
+                com.youssef.sukun.data.source.EpisodeListCache.put(
+                    appContext,
+                    com.youssef.sukun.data.source.EpisodeListCache.Entry(
+                        showKey = animeId.toString(),
+                        sourceId = found.sourceId,
+                        showId = found.show.id,
+                        showTitle = found.show.title,
+                        titles = titles,
+                        rows = rows,
+                        at = System.currentTimeMillis()
+                    )
+                )
+            }
             if (rows.isEmpty()) _episodeMessage.value = "لا توجد حلقات متاحة"
         }
     }

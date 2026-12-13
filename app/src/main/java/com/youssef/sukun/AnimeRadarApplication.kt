@@ -23,6 +23,9 @@ class AnimeRadarApplication : Application() {
         // Every source reads its pages in the browser from now on.
         com.youssef.sukun.data.source.Sources.attach(this)
 
+        // Once an hour: new posts, new films, and the episode lists already known topped up.
+        com.youssef.sukun.data.refresh.HourlyRefresh.schedule(this)
+
         // A crash leaves its trace in the app's own storage instead of vanishing.
         com.youssef.sukun.util.CrashLog.install(this)
 
