@@ -165,7 +165,8 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
             val trimmed = query.trim()
             val result = repository.searchNetwork(trimmed)
             if (_searchQuery.value.trim() != trimmed) return@launch
-            result.onSuccess { _searchResults.value = it }
+            // The main run leads: a series before a pilot, an OVA or a film.
+            result.onSuccess { _searchResults.value = SearchRank.rank(it) }
                 .onFailure { _error.value = "تعذر الاتصال بالخادم" }
             _isSearching.value = false
         }
