@@ -121,7 +121,11 @@ object Streams {
         val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
         workers.forEach { it.cancel() }
         // A note that explains rows which came from the base show outranks a source's decline.
-        answer?.copy(declined = if (answer.approximate) null else declines.firstOrNull())
+        when {
+            answer == null -> null
+            answer.approximate -> answer.copy(declined = null)
+            else -> answer.copy(declined = declines.firstOrNull())
+        }
     }
 
     /** One source's answer for a list, or null when it has none for these names. */
