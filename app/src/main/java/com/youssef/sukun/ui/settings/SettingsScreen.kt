@@ -62,7 +62,8 @@ import java.util.Locale
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onThemeChanged: (Boolean) -> Unit,
-    onOpenDiagnostics: () -> Unit = {}
+    onOpenDiagnostics: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {}
 ) {
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
     val autoUpdate by viewModel.autoUpdate.collectAsState()
@@ -313,6 +314,13 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+
+        NaghmaRow(
+            title = "التنزيلات",
+            subtitle = "ما هو محفوظ على الجهاز",
+            onClick = onOpenDownloads,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
 
         NaghmaRow(
             title = stringResource(R.string.diagnostics_title),

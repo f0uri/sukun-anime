@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.CircularProgressIndicator
@@ -99,6 +100,7 @@ fun AnimeDetailsSheet(
     animeId: Int,
     repository: AnimeRepository,
     onPlay: (com.youssef.sukun.data.source.ResolvedStream) -> Unit,
+    onPlayLocal: (java.io.File, String) -> Unit,
     onDismiss: () -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
@@ -119,6 +121,9 @@ fun AnimeDetailsSheet(
     val episodeMessage by viewModel.episodeMessage.collectAsState()
     val playingEpisode by viewModel.playingEpisode.collectAsState()
     val playRequest by viewModel.play.collectAsState()
+    val playLocalRequest by viewModel.playLocal.collectAsState()
+    val downloadingEpisode by viewModel.downloadingEpisode.collectAsState()
+    val downloads by com.youssef.sukun.data.download.DownloadStore.records.collectAsState()
 
     // The rows come from the chain that plays, so the list is asked for once the title is
     // known, and a resolved stream is handed straight to the player.
@@ -129,6 +134,12 @@ fun AnimeDetailsSheet(
         playRequest?.let {
             onPlay(it)
             viewModel.clearPlay()
+        }
+    }
+    LaunchedEffect(playLocalRequest) {
+        playLocalRequest?.let { (file, name) ->
+            onPlayLocal(file, name)
+            viewModel.clearPlayLocal()
         }
     }
 
@@ -246,8 +257,13 @@ fun AnimeDetailsSheet(
                         episodesLoading = episodesLoading,
                         episodeMessage = episodeMessage,
                         playingEpisode = playingEpisode,
+                        downloadingEpisode = downloadingEpisode,
+                        downloads = downloads,
                         onPlayEpisode = { number ->
                             viewModel.playEpisode(displayTitle(currentAnime), number)
+                        },
+                        onDownloadEpisode = { number, episodeTitle ->
+                            viewModel.downloadEpisode(displayTitle(currentAnime), number, episodeTitle)
                         },
                         onAnimeClick = onAnimeClick
                     )
@@ -271,7 +287,10 @@ private fun SheetContent(
     episodesLoading: Boolean,
     episodeMessage: String?,
     playingEpisode: Int?,
+    downloadingEpisode: Int?,
+    downloads: List<com.youssef.sukun.data.download.DownloadRecord>,
     onPlayEpisode: (Int) -> Unit,
+    onDownloadEpisode: (Int, String) -> Unit,
     onAnimeClick: (Int) -> Unit
 ) {
     val colors = naghmaColors()
@@ -548,6 +567,34 @@ private fun SheetContent(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
+                        } else {
+                            val key = com.youssef.sukun.data.download.DownloadRecord
+                                .keyFor(displayTitle(anime), episode.number)
+                            val saved = downloads.firstOrNull { it.key == key }
+                            if (downloadingEpisode == episode.number) {
+                                CircularProgressIndicator(
+                                    color = colors.mute,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else if (saved == null) {
+                                Icon(
+                                    Icons.Filled.Download,
+                                    contentDescription = null,
+                                    tint = colors.mute,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .tapClickable {
+                                            onDownloadEpisode(episode.number, episode.title)
+                                        }
+                                )
+                            } else {
+                                Text(
+                                    text = downloadLabel(saved),
+                                    color = colors.mute,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -953,3 +1000,14 @@ private fun RelationRow(related: RelatedAnime, isFirst: Boolean, onClick: () -> 
         }
     }
 }
+
+/** What the row says about a saved episode: its state in three words or fewer. */
+private fun downloadLabel(record: com.youssef.sukun.data.download.DownloadRecord): String =
+    when (record.state) {
+        com.youssef.sukun.data.download.DownloadState.DONE -> "على الجهاز"
+        com.youssef.sukun.data.download.DownloadState.DOWNLOADING ->
+            (record.fraction * 100).toInt().toString() + "%"
+        com.youssef.sukun.data.download.DownloadState.QUEUED -> "في الانتظار"
+        com.youssef.sukun.data.download.DownloadState.FAILED -> "تعذر"
+        com.youssef.sukun.data.download.DownloadState.PAUSED -> "متوقف"
+    }

@@ -65,6 +65,10 @@ class AnimeDetailsViewModel(
     val episodeMessage: StateFlow<String?> = _episodeMessage
     private val _playingEpisode = MutableStateFlow<Int?>(null)
     val playingEpisode: StateFlow<Int?> = _playingEpisode
+    private val _downloadingEpisode = MutableStateFlow<Int?>(null)
+    val downloadingEpisode: StateFlow<Int?> = _downloadingEpisode
+    private val _playLocal = MutableStateFlow<Pair<java.io.File, String>?>(null)
+    val playLocal: StateFlow<Pair<java.io.File, String>?> = _playLocal
     private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
     private var episodesLoaded = false
@@ -114,6 +118,12 @@ class AnimeDetailsViewModel(
      */
     fun playEpisode(title: String, number: Int) {
         if (_playingEpisode.value != null) return
+        // A file already on the device plays from the device. The network is not asked.
+        com.youssef.sukun.data.download.DownloadStore.localFileFor(title, number)?.let { local ->
+            Playback.rememberEpisode(title, number)
+            _playLocal.value = local to title
+            return
+        }
         _playingEpisode.value = number
         _episodeMessage.value = null
         viewModelScope.launch {
@@ -122,9 +132,50 @@ class AnimeDetailsViewModel(
             if (resolved == null) {
                 _episodeMessage.value = "تعذر تشغيل الحلقة"
             } else {
+                Playback.rememberEpisode(title, number)
                 _play.value = resolved
             }
         }
+    }
+
+    /** The same chain that plays resolves the file, so anything that plays can be saved. */
+    fun downloadEpisode(title: String, number: Int, episodeTitle: String) {
+        if (_downloadingEpisode.value != null) return
+        val key = com.youssef.sukun.data.download.DownloadRecord.keyFor(title, number)
+        if (com.youssef.sukun.data.download.DownloadStore.records.value.any { it.key == key }) return
+        _downloadingEpisode.value = number
+        _episodeMessage.value = null
+        viewModelScope.launch {
+            val resolved = com.youssef.sukun.data.source.Streams.forTitle(title, number)
+            _downloadingEpisode.value = null
+            if (resolved == null) {
+                _episodeMessage.value = "تعذر تنزيل الحلقة"
+                return@launch
+            }
+            com.youssef.sukun.data.download.Downloader.enqueue(
+                appContext,
+                com.youssef.sukun.data.download.DownloadRecord(
+                    key = key,
+                    showTitle = title,
+                    episodeNumber = number,
+                    episodeTitle = episodeTitle,
+                    poster = _anime.value?.coverImageUrl.orEmpty(),
+                    url = resolved.url,
+                    fileName = com.youssef.sukun.data.download.DownloadRecord
+                        .fileNameFor(title, number),
+                    bytesTotal = 0L,
+                    bytesDone = 0L,
+                    state = com.youssef.sukun.data.download.DownloadState.QUEUED,
+                    error = "",
+                    rangeSupported = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun clearPlayLocal() {
+        _playLocal.value = null
     }
 
     fun clearPlay() {

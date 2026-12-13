@@ -100,6 +100,30 @@ object Playback {
         setMaxHeight(if (onWifi) 1080 else 720)
     }
 
+    /** The show and episode on screen, so the player can offer to download what plays. */
+    private val _showTitle = MutableStateFlow("")
+    val showTitle: StateFlow<String> = _showTitle
+    private val _episodeNumber = MutableStateFlow(0)
+    val episodeNumber: StateFlow<Int> = _episodeNumber
+
+    fun rememberEpisode(showTitle: String, episodeNumber: Int) {
+        _showTitle.value = showTitle
+        _episodeNumber.value = episodeNumber
+    }
+
+    /** Plays a file already on the device: no network, no resolution, nothing to fail. */
+    fun playLocal(file: java.io.File, name: String) {
+        val current = engine ?: return
+        _failed.value = false
+        _title.value = name
+        _videoHeight.value = 0
+        current.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
+        current.prepare()
+        current.setPlaybackSpeed(_speed.value)
+        current.playWhenReady = true
+        _open.value = true
+    }
+
     fun play(mp4: String, name: String, quality: String = "") {
         val current = engine ?: return
         _failed.value = false
