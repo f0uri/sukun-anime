@@ -104,6 +104,15 @@ class HomeViewModel(private val repository: AnimeRepository) : ViewModel() {
             val result = fetchGridPage(category, 1)
             if (_category.value != category) return@launch
             result.onSuccess { (items, hasNext) ->
+                // What the ALL chip was actually handed, so a card that reads «حلقة واحدة»
+                // can be traced to the value it came from instead of to a guess.
+                if (category == HomeCategory.ALL) {
+                    items.take(3).forEach { item ->
+                        com.youssef.sukun.data.net.NetLog.note(
+                            "grid: " + item.titleRomaji + " eps=" + item.episodes
+                        )
+                    }
+                }
                 // The catalogue leads with a run of episodes, not with a one-episode pilot.
                 _gridItems.value = SearchRank.rank(items)
                 gridHasNext = hasNext

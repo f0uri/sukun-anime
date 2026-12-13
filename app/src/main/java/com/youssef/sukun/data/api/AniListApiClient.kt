@@ -435,6 +435,9 @@ class AniListApiClient(private val client: OkHttpClient) {
         }
     """.trimIndent()
 
+    /** The browse text a test reads, so a lost field fails loudly instead of on his screen. */
+    internal val browseQuery: String get() = GET_BROWSE
+
     private val GET_FILTERED = """
         query (${'$'}genres: [String], ${'$'}season: MediaSeason, ${'$'}year: Int) {
             Page(perPage: 25) {
