@@ -64,14 +64,23 @@ object BrowserFetch {
         context: Context,
         url: String,
         script: String,
-        timeoutMs: Long = 25_000L
+        timeoutMs: Long = 25_000L,
+        /**
+         * Reload once when a challenge is still up after eight seconds.
+         *
+         * A managed challenge sometimes only completes on a second navigation, because its
+         * script has to run against a page the first load created. One reload is much cheaper
+         * than a lost source, but it is opt-in: the sources whose clearance already works do
+         * not need it and should not pay for it.
+         */
+        reloadOnChallenge: Boolean = false
     ): Clearance.Outcome {
         val host = hostOf(url)
         if (host.isEmpty()) return Clearance.Outcome.Failed("no host")
         NetLog.note("browser: " + host)
         return lockFor(host).withLock {
             val before = cookies(url)
-            val answer = readPage(context, url, script, timeoutMs, before)
+            val answer = readPage(context, url, script, timeoutMs, before, reloadOnChallenge)
             if (answer is Clearance.Outcome.Challenged) purgeClearance(url)
             answer
         }
@@ -97,7 +106,8 @@ object BrowserFetch {
         url: String,
         script: String,
         timeoutMs: Long,
-        before: String?
+        before: String?,
+        reloadOnChallenge: Boolean = false
     ): Clearance.Outcome = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { continuation ->
             val web = runCatching { WebView(context) }.getOrNull()
@@ -106,8 +116,11 @@ object BrowserFetch {
                 return@suspendCancellableCoroutine
             }
             val handler = Handler(Looper.getMainLooper())
-            val deadline = System.currentTimeMillis() + Clearance.SOLVE_MS
+            val started = System.currentTimeMillis()
+            val deadline = started + Clearance.SOLVE_MS
             var settled = false
+            var reloaded = false
+            var announced = false
             lateinit var poll: Runnable
             fun settle(value: Clearance.Outcome) {
                 if (settled) return
@@ -141,11 +154,31 @@ object BrowserFetch {
                     } else if (System.currentTimeMillis() >= deadline) {
                         settle(Clearance.Outcome.Challenged(hostOf(url)))
                     } else {
+                        if (!announced) {
+                            // What kind of challenge it is, so a report says more than "stuck".
+                            announced = true
+                            web.evaluateJavascript(KIND_JS) { kind ->
+                                NetLog.note("browser: challenge on " + hostOf(url) + " " + unquote(kind))
+                            }
+                        }
+                        if (reloadOnChallenge && !reloaded &&
+                            System.currentTimeMillis() - started > 8_000L
+                        ) {
+                            reloaded = true
+                            NetLog.note("browser: reloading once to clear the challenge on " + hostOf(url))
+                            web.reload()
+                        }
                         handler.postDelayed(poll, Clearance.POLL_MS)
                     }
                 }
             }
             poll = Runnable { probe() }
+            // A challenge that hands its cookie through a third-party frame cannot be passed
+            // with third-party cookies refused, which is the default on some WebView builds.
+            runCatching {
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+            }
             web.settings.javaScriptEnabled = true
             web.settings.domStorageEnabled = true
             web.settings.allowFileAccess = false
@@ -203,6 +236,13 @@ object BrowserFetch {
             "#challenge-stage,.cf-browser-verification');" +
             "return (c||/just a moment|checking your browser|verify you are human|" +
             "attention required/i.test(t)).toString()}catch(e){return 'false'}})()"
+
+    /** Which family of challenge is up, in one word, for the log. */
+    private const val KIND_JS =
+        "(function(){try{var h=document.documentElement.innerHTML||'';" +
+            "var k=h.indexOf('turnstile')>=0?'turnstile':" +
+            "(h.indexOf('challenge-platform')>=0?'managed':'other');" +
+            "return k+' | '+(document.title||'').slice(0,40)}catch(e){return 'unknown'}})()"
 
     /** evaluateJavascript answers with a JSON value; a string comes back quoted. */
     private fun unquote(raw: String?): String? {
