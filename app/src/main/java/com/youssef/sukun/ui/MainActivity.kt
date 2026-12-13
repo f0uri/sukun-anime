@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -357,7 +358,7 @@ fun AnimeRadarApp() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                                Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
