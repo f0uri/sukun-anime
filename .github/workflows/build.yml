@@ -81,6 +81,10 @@ jobs:
       
       - name: Build Release APK
         shell: bash
+        env:
+          # Empty when the secret is not set, which disables the resolver instead of
+          # failing the build.
+          RESOLVER_BASE_URL: ${{ secrets.RESOLVER_BASE_URL }}
         run: |
           ./gradlew assembleRelease --info 2>&1 | tee /tmp/build.log
           EXIT_CODE=${PIPESTATUS[0]}
