@@ -121,6 +121,8 @@ fun AnimeDetailsSheet(
     val episodesLoading by viewModel.episodesLoading.collectAsState()
     val episodeMessage by viewModel.episodeMessage.collectAsState()
     val episodeNote by viewModel.episodeNote.collectAsState()
+    val seasons by viewModel.seasons.collectAsState()
+    val switchTo by viewModel.switchTo.collectAsState()
     val playingEpisode by viewModel.playingEpisode.collectAsState()
     val playRequest by viewModel.play.collectAsState()
     val playLocalRequest by viewModel.playLocal.collectAsState()
@@ -139,6 +141,14 @@ fun AnimeDetailsSheet(
             viewModel.clearPlay()
         }
     }
+    // A season chip opens that entry in place: its own details, its own episode list.
+    LaunchedEffect(switchTo) {
+        switchTo?.let { id ->
+            viewModel.clearSwitch()
+            onAnimeClick(id)
+        }
+    }
+
     LaunchedEffect(browserFallback) {
         browserFallback?.let {
             onBrowserFallback(it)
@@ -266,6 +276,8 @@ fun AnimeDetailsSheet(
                         episodesLoading = episodesLoading,
                         episodeMessage = episodeMessage,
                         episodeNote = episodeNote,
+                        seasons = seasons,
+                        onSeasonClick = { viewModel.selectSeason(it) },
                         playingEpisode = playingEpisode,
                         downloadingEpisode = downloadingEpisode,
                         downloads = downloads,
@@ -297,6 +309,8 @@ private fun SheetContent(
     episodesLoading: Boolean,
     episodeMessage: String?,
     episodeNote: String?,
+    seasons: List<com.youssef.sukun.data.model.SeasonRow.Chip>,
+    onSeasonClick: (Int) -> Unit,
     playingEpisode: Int?,
     downloadingEpisode: Int?,
     downloads: List<com.youssef.sukun.data.download.DownloadRecord>,
@@ -520,6 +534,26 @@ private fun SheetContent(
 
     // Episodes: numbered rows from the source that will serve them. Nothing is invented
     // when the chain has none for this title, and a row that fails says so in one line.
+    // The seasons and parts of this show, one chip each. The list under it belongs to the
+    // selected season only, because a chip opens that entry rather than filtering this one.
+    if (seasons.size > 1) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            seasons.forEach { chip ->
+                com.youssef.sukun.ui.components.IosChip(
+                    text = chip.label,
+                    selected = chip.selected,
+                    onClick = { if (!chip.selected) onSeasonClick(chip.id) }
+                )
+            }
+        }
+    }
+
     if (anime.status != "NOT_YET_RELEASED") {
         Text(
             text = "الحلقات",
