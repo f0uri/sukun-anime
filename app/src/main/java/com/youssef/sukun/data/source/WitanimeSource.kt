@@ -41,6 +41,12 @@ object WitanimeSource : StreamSource {
 
     private val WATCH_NUMBER = Regex("""/watch/[^/]+/(\d+)""")
 
+    private val SHOW_LINK = Regex("""href="[^"]*?/anime/([^"?#]+)"""")
+
+    private val WATCH_HREF = Regex("""href="([^"]*/watch/[^"]*)"""")
+
+
+
     /** The host this build loads, so Diagnostics says which one instead of assuming. */
     private const val HOST = "https://witanime.site"
 
@@ -64,6 +70,47 @@ object WitanimeSource : StreamSource {
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0.0.0 Mobile Safari/537.36"
 
+    /**
+     * The site's own page, over plain HTTP, carrying the clearance the browser earned.
+     *
+     * Cloudflare's clearance is bound to the address and the user agent that earned it, so
+     * the WebView only has to earn it once per host; after that every page is an ordinary
+     * request. The UA here is the same one the WebView sends, which is what makes that true.
+     */
+    private suspend fun page(context: android.content.Context, url: String): String? {
+        var body = get(url)
+        if (body == null || looksChallenged(body)) {
+            earnClearance(context)
+            body = get(url)
+        }
+        return body?.takeIf { !looksChallenged(it) }
+    }
+
+    private fun get(url: String): String? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Accept", "text/html,application/xhtml+xml")
+            .header("Referer", referer)
+            .header("Cookie", BrowserFetch.cookies(url))
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+
+    /** One solve per host: the clearance covers /, /anime/ and /watch/ alike. */
+    private suspend fun earnClearance(context: android.content.Context) {
+        runCatching {
+            BrowserFetch.outcome(context, HOST + "/", "(function(){return document.title})()", 30_000L)
+        }
+        NetLog.note(
+            "witanime: clearance " +
+                if (BrowserFetch.cookies(HOST).contains("cf_clearance")) "earned" else "missing"
+        )
+    }
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -84,7 +131,21 @@ object WitanimeSource : StreamSource {
         NetLog.note("witanime: host " + HOST)
         for (title in titles) {
             if (title.isBlank()) continue
-            val url = "https://witanime.site/?s=" + android.net.Uri.encode(title)
+            val url = HOST + "/?s=" + android.net.Uri.encode(title)
+            // Plain HTTP with the clearance first: it is the same page the browser would
+            // render, without rendering it. The browser stays as the fallback.
+            val plain = parseShowLink(runCatching { page(context, url) }.getOrNull())
+            if (plain != null) {
+                lastDecline = null
+                NetLog.note("witanime: found " + plain + " (http)")
+                return@withContext SourceShow(
+                    id = plain,
+                    title = title,
+                    cover = "",
+                    episodes = 0,
+                    year = 0
+                )
+            }
             val answer = runCatching { BrowserFetch.outcome(context, url, SHOW_JS, 25_000L) }.getOrNull()
             lastDecline = declineOf(answer)
             val raw = (answer as? Clearance.Outcome.Loaded)?.body
@@ -113,7 +174,13 @@ object WitanimeSource : StreamSource {
      */
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
         val context = Sources.context ?: return@withContext emptyList()
-        val url = if (show.id.startsWith("http")) show.id else "https://witanime.site/anime/" + show.id
+        val url = if (show.id.startsWith("http")) show.id else HOST + "/anime/" + show.id
+        val fromHttp = parseWatchLinksHtml(runCatching { page(context, url) }.getOrNull())
+        if (fromHttp.isNotEmpty()) {
+            lastDecline = null
+            NetLog.note("witanime: " + fromHttp.size + " rows (http)")
+            return@withContext fromHttp
+        }
         val answer = runCatching {
             BrowserFetch.outcome(context, url, EPISODES_JS, 25_000L)
         }.getOrNull()
@@ -127,6 +194,36 @@ object WitanimeSource : StreamSource {
             }
         )
         rows
+    }
+
+    /** The first show link in a search page: the site's own slug for the show. */
+    internal fun parseShowLink(html: String?): String? {
+        if (html.isNullOrBlank()) return null
+        val match = SHOW_LINK.find(html) ?: return null
+        return match.groupValues[1].trim('/').takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * What a challenge page looks like over plain HTTP. It is never a page to parse: the
+     * clearance has to be earned again and the request repeated.
+     */
+    internal fun looksChallenged(body: String): Boolean =
+        body.contains("Just a moment", ignoreCase = true) ||
+            body.contains("Checking your browser", ignoreCase = true) ||
+            body.contains("challenge-platform", ignoreCase = true) ||
+            body.contains("cf-challenge", ignoreCase = true)
+
+    /** Every watch link in a show page, each numbered by its own address. */
+    internal fun parseWatchLinksHtml(html: String?): List<SourceEpisode> {
+        if (html.isNullOrBlank()) return emptyList()
+        val rows = LinkedHashMap<Int, SourceEpisode>()
+        for (match in WATCH_HREF.findAll(html)) {
+            val href = match.groupValues[1]
+            if (!href.contains("/watch/")) continue
+            val number = WATCH_NUMBER.find(href)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            rows.putIfAbsent(number, SourceEpisode(number, "الحلقة $number", href))
+        }
+        return rows.values.sortedBy { it.number }
     }
 
     /** The watch links of a show page, each numbered by its own address. */
