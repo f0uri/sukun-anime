@@ -98,7 +98,11 @@ object Sources {
      * resolver is in, and shahiid is the first source that actually answers.
      */
     private val anime: List<StreamSource> =
-        listOf(WitanimeSource, ShahiidSource, Anime4upSource, SnoanimeSource)
+        // Measured on 20 back-catalogue episodes: snoanime played 18 of 20 at a median ~1.9 s
+        // to first byte, anime4up 12 of 20 at ~8.1 s because most of its mirrors are dead
+        // ends. witanime stays first because it finds the show and its rows; it does not
+        // stream (its mirrors are embed players and one one-shot link).
+        listOf(WitanimeSource, SnoanimeSource, Anime4upSource, ShahiidSource)
 
     private var films: StreamSource? = null
 

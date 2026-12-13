@@ -157,10 +157,37 @@ object Anime4upSource : StreamSource {
                         com.youssef.sukun.data.net.NetLog.note("anime4up megamax: failed")
                 }
             }
+            // Then mp4upload, the one host that reliably hands over a direct file, ordered
+            // ahead of the rest. Some of its pages say the video was removed; that is its own
+            // answer, not a failure to hide, so it is logged and the loop moves on.
+            for (mirror in servers) {
+                val host = mirror.optString("host")
+                if (host.contains("mega", ignoreCase = true)) continue
+                if (!host.contains("mp4upload", ignoreCase = true)) continue
+                val embed = mirror.optString("embed_url")
+                if (embed.isEmpty()) continue
+                val body = get(embed) ?: continue
+                if (body.contains("removed", ignoreCase = true) ||
+                    body.contains("deleted", ignoreCase = true)
+                ) {
+                    com.youssef.sukun.data.net.NetLog.note("anime4up mp4upload: file removed")
+                    continue
+                }
+                val file = Regex("""https?://[^"'\s\]+\.(?:mp4|m3u8)[^"'\s\]*""")
+                    .find(body)?.value?.replace("\/", "/")
+                if (!file.isNullOrBlank()) {
+                    return@withContext SourceStream(
+                        file,
+                        hls = file.contains(".m3u8"),
+                        quality = ""
+                    )
+                }
+            }
             // Then the rest of the source's own servers.
             for (mirror in servers) {
                 val host = mirror.optString("host")
                 if (host.contains("mega", ignoreCase = true)) continue
+                if (host.contains("mp4upload", ignoreCase = true)) continue
                 val embed = mirror.optString("embed_url")
                 if (embed.isEmpty()) continue
                 val playlist = playlistFrom(embed) ?: continue
