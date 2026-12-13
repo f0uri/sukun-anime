@@ -24,7 +24,7 @@ object Streams {
      * page has to load before its text is read. Fifteen seconds cut every browser read off
      * before it could answer.
      */
-    private const val PER_SOURCE_MS = 45000L
+    private const val PER_SOURCE_MS = 10_000L
 
     /**
      * True when the last walk refused a list because its length could not be this entry's.
@@ -120,7 +120,8 @@ object Streams {
         }
         val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
         workers.forEach { it.cancel() }
-        answer?.copy(declined = declines.firstOrNull())
+        // A note that explains rows which came from the base show outranks a source's decline.
+        answer?.copy(declined = if (answer.approximate) null else declines.firstOrNull())
     }
 
     /** One source's answer for a list, or null when it has none for these names. */

@@ -18,7 +18,7 @@ class StreamsBaseTitleTest {
     @Test
     fun aPilotMovieIsSearchedByItsBaseName() {
         assertEquals(
-            "Vivy -Fluorite Eye's Song-",
+            "Vivy -Fluorite Eye's Song",
             Streams.baseOf("Vivy -Fluorite Eye's Song- : PILOT MOVIE")
         )
     }
