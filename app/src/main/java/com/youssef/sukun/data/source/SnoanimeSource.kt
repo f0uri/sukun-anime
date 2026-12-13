@@ -63,7 +63,7 @@ object SnoanimeSource : StreamSource {
         val body = get("$API?action=detail&id=${show.id}&vr=2") ?: return@withContext emptyList()
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext emptyList()
         val array = json.optJSONArray("episodes") ?: return@withContext emptyList()
-        val parsed = (0 until array.length()).mapNotNull { index ->
+        (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val number = item.optInt("num", index + 1)
             SourceEpisode(
