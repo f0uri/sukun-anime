@@ -24,6 +24,11 @@ class TapFailureTest {
     }
 
     @Test
+    fun aPlayerThatChangedItsShapeSaysSo() {
+        assertEquals(TapFailure.CHANGED, TapFailure.describe("changed", hadRow = true))
+    }
+
+    @Test
     fun everyDeclineHasItsOwnWords() {
         assertEquals(TapFailure.TIMEOUT, TapFailure.describe("timeout", true))
         assertEquals(TapFailure.EMPTY, TapFailure.describe("empty", true))

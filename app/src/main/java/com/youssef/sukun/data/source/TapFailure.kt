@@ -13,6 +13,7 @@ object TapFailure {
     const val CHALLENGED = "المصدر رفض الوصول (تحقق الحماية)"
     const val NO_PLAYER = "الصفحة لا تعرض مشغّلًا لهذه الحلقة"
     const val NO_FILE = "المشغّل لا يعطي رابطًا مباشرًا"
+    const val CHANGED = "المشغّل غيّر شكله، ولم يُقرأ رابط البث"
     const val TIMEOUT = "المصدر لم يُجب في الوقت المتاح"
     const val EMPTY = "الصفحة وصلت بلا قائمة"
     const val NETWORK = "تعذر الوصول إلى المصدر"
@@ -27,6 +28,7 @@ object TapFailure {
         decline == "timeout" -> TIMEOUT
         decline == "empty" -> EMPTY
         decline == "failed" -> NETWORK
+        decline == "changed" -> CHANGED
         // A row existed and the source answered, so the page was read and held no player.
         else -> NO_PLAYER
     }
