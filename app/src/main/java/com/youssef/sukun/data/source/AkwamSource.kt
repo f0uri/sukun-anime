@@ -168,6 +168,45 @@ class AkwamSource(private val context: Context) : StreamSource {
         distinct
     }
 
+    /**
+     * One page of a listing, read live: akwam's own categories and search, with the poster
+     * and quality the page shows. Used by the films chips and the film search.
+     */
+    suspend fun listing(path: String): List<SourceShow> = withContext(Dispatchers.IO) {
+        val body = text("$BASE$path") ?: return@withContext emptyList()
+        AkwamCatalogue.parseListing(body).map { entry ->
+            SourceShow(
+                id = entry.url,
+                title = entry.title,
+                cover = entry.cover,
+                episodes = 1,
+                year = entry.year
+            )
+        }
+    }
+
+    suspend fun searchFilms(query: String): List<SourceShow> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext emptyList()
+        val body = text(searchUrl(query)) ?: return@withContext emptyList()
+        AkwamCatalogue.parseListing(body).map { entry ->
+            SourceShow(
+                id = entry.url,
+                title = entry.title,
+                cover = entry.cover,
+                episodes = 1,
+                year = entry.year
+            )
+        }
+    }
+
+    /** A film's own page: the synopsis and the poster the detail screen shows. */
+    suspend fun details(show: SourceShow): AkwamCatalogue.Details? = withContext(Dispatchers.IO) {
+        val body = text(show.id) ?: return@withContext null
+        val parsed = AkwamCatalogue.parseDetails(body)
+        if (parsed.title.isEmpty() && parsed.synopsis.isEmpty()) return@withContext null
+        parsed
+    }
+
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
         val document = page(show.id)
         val episodeLinks = document?.select("a[href*='/episode/']")

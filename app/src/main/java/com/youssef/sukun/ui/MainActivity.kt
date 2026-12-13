@@ -213,7 +213,7 @@ fun AnimeRadarApp() {
     // Hide tab bar on the settings screen and on Browse (full screen,
     // closed with its back arrow). The 3 tabs stay exactly as they are.
     val showTabBar = currentRoute != "settings" && currentRoute != "browse" &&
-        currentRoute != "watch" && currentRoute != "player" && currentRoute != "catalog" &&
+        currentRoute != "watch" && currentRoute != "player" &&
         currentRoute != "downloads"
 
     // Layout direction follows the app language — RTL for Arabic, LTR
@@ -365,18 +365,21 @@ fun AnimeRadarApp() {
                         )
                     }
                     composable("catalog") {
-                        BrowseScreen(
-                            films = true,
-                            onPlay = { navController.navigate("player") { launchSingleTop = true } },
-                            onOpenBrowser = {
-                                fallbackTitle = null
-                                navController.navigate("watch") { launchSingleTop = true }
-                            },
-                            onBrowserFallback = { title ->
-                                fallbackTitle = title
-                                navController.navigate("watch") { launchSingleTop = true }
-                            }
-                        )
+                        var openFilm by androidx.compose.runtime.remember {
+                            androidx.compose.runtime.mutableStateOf<com.youssef.sukun.data.source.SourceShow?>(null)
+                        }
+                        com.youssef.sukun.ui.watch.FilmsScreen(onOpen = { openFilm = it })
+                        openFilm?.let { film ->
+                            com.youssef.sukun.ui.watch.FilmDetailsSheet(
+                                show = film,
+                                onDismiss = { openFilm = null },
+                                onPlay = { url, name ->
+                                    Playback.play(url, name)
+                                    openFilm = null
+                                    navController.navigate("player") { launchSingleTop = true }
+                                }
+                            )
+                        }
                     }
                     composable("watch") {
                         val query = fallbackTitle
