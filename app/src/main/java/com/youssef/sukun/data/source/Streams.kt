@@ -72,18 +72,22 @@ object Streams {
 object Catalogue {
 
     fun merge(entries: List<Pair<StreamSource, SourceShow>>): List<Pair<StreamSource, SourceShow>> {
+        // The films catalogue is 17k entries and this runs on the screen's path, so it is
+        // one pass with one key per entry. A nested scan here froze the grid for minutes.
+        val yearsByTitle = HashMap<String, MutableList<Int>>(entries.size * 2)
         val kept = ArrayList<Pair<StreamSource, SourceShow>>(entries.size)
         for (entry in entries) {
-            if (kept.none { same(it.second, entry.second) }) kept.add(entry)
+            val show = entry.second
+            val seen = yearsByTitle.getOrPut(key(show.title)) { ArrayList(1) }
+            if (seen.any { same(it, show.year) }) continue
+            seen.add(show.year)
+            kept.add(entry)
         }
         return kept
     }
 
-    private fun same(a: SourceShow, b: SourceShow): Boolean {
-        if (key(a.title) != key(b.title)) return false
-        if (a.year > 0 && b.year > 0 && a.year != b.year) return false
-        return true
-    }
+    private fun same(storedYear: Int, year: Int): Boolean =
+        !(year > 0 && storedYear > 0 && year != storedYear)
 
     private fun key(title: String): String = title.lowercase()
         .replace("انمي", " ")

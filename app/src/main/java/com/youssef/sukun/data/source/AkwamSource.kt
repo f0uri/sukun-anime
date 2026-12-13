@@ -3,10 +3,14 @@ package com.youssef.sukun.data.source
 import android.content.Context
 import com.youssef.sukun.data.net.AkwamHttp
 import com.youssef.sukun.data.net.NetLog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -44,15 +48,54 @@ class AkwamSource(private val context: Context) : StreamSource {
 
     private val cacheFile: File get() = File(context.filesDir, "akwam-catalogue.json")
 
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Volatile private var refreshing = false
+
+    /**
+     * The films screen opens with no network at all: the list comes from the copy on
+     * disk, or from the snapshot shipped inside the APK on a first run. The sitemaps are
+     * read afterwards, in the background, and replace that copy only when the whole
+     * refresh succeeds. A screen that cannot open offline was the defect, not the timeout.
+     */
     override suspend fun catalogue(): List<SourceShow> = withContext(Dispatchers.IO) {
-        cached().ifEmpty { refresh() }
+        val local = cached().ifEmpty { snapshot() }
+        if (local.isEmpty()) return@withContext refresh()
+        refreshLater()
+        local
+    }
+
+    /** One refresh at a time, off the screen's path. */
+    private fun refreshLater() {
+        synchronized(this) {
+            if (refreshing) return
+            refreshing = true
+        }
+        scope.launch {
+            try {
+                refresh()
+            } finally {
+                synchronized(this@AkwamSource) { refreshing = false }
+            }
+        }
     }
 
     /** Reads the sitemaps and rewrites the local copy. Safe to call from the background. */
     suspend fun refresh(): List<SourceShow> = withContext(Dispatchers.IO) {
+        val deadline = System.currentTimeMillis() + REFRESH_BUDGET_MS
         val shows = ArrayList<SourceShow>()
+        var complete = true
         for (file in SITEMAPS) {
-            val xml = text("$BASE/sitemap/$file") ?: continue
+            // The budget is checked between requests; each request is bounded by the
+            // client's own callTimeout, not by a timeout wrapped around a blocking call.
+            if (System.currentTimeMillis() >= deadline) {
+                complete = false
+                break
+            }
+            val xml = text("$BASE/sitemap/$file")
+            if (xml == null) {
+                complete = false
+                break
+            }
             Regex("<loc>([^<]+)</loc>").findAll(xml).forEach { match ->
                 val url = match.groupValues[1].trim()
                 val path = url.removePrefix(BASE)
@@ -74,6 +117,8 @@ class AkwamSource(private val context: Context) : StreamSource {
                 )
             }
         }
+        // A partial catalogue is worse than the copy already on disk.
+        if (!complete || shows.isEmpty()) return@withContext cached()
         val distinct = shows.distinctBy { it.id }
         save(distinct)
         distinct
@@ -139,6 +184,24 @@ class AkwamSource(private val context: Context) : StreamSource {
         }
     }.getOrDefault(emptyList())
 
+    /** The catalogue shipped inside the APK, so the first run works with no network. */
+    private fun snapshot(): List<SourceShow> = runCatching {
+        val raw = context.assets.open(ASSET).bufferedReader().use { it.readText() }
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val url = item.optString("u")
+            if (url.isEmpty()) return@mapNotNull null
+            SourceShow(
+                id = url,
+                title = item.optString("t"),
+                cover = "",
+                episodes = 1,
+                year = item.optInt("y", 0)
+            )
+        }
+    }.getOrDefault(emptyList())
+
     private fun save(shows: List<SourceShow>) {
         runCatching {
             val array = JSONArray()
@@ -173,7 +236,13 @@ class AkwamSource(private val context: Context) : StreamSource {
         val body = runCatching {
             client.newCall(request).execute().use { response ->
                 status = response.code
-                if (!response.isSuccessful) return@use null
+                if (!response.isSuccessful) {
+                    // A blocked request and a dead network used to look identical here.
+                    // Keep the status and the head of the body so Diagnostics says which
+                    // one it was: a Cloudflare page, a 403, or nothing at all.
+                    error = "HTTP " + response.code + ": " + head(response)
+                    return@use null
+                }
                 response.body?.string()?.also { bytes = it.length.toLong() }
             }
         }.onFailure { error = it.javaClass.simpleName + ": " + (it.message ?: "") }.getOrNull()
@@ -181,11 +250,26 @@ class AkwamSource(private val context: Context) : StreamSource {
         return body
     }
 
+    /** The first 200 bytes of a failed body, on one line. */
+    private fun head(response: Response): String = runCatching {
+        val source = response.body?.source() ?: return ""
+        source.request(200L)
+        val buffer = source.buffer.clone()
+        buffer.readUtf8(minOf(200L, buffer.size))
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(200)
+    }.getOrDefault("")
+
     private companion object {
         const val BASE = "https://akwam.ss"
         const val UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/126.0.0.0 Mobile Safari/537.36"
         val SITEMAPS = listOf("movies-0.xml", "movies-1.xml", "series-0.xml")
+        /** Snapshot shipped in the APK: 17,040 entries, films and series. */
+        const val ASSET = "akwam-catalogue.json"
+        /** A background refresh, so it may take longer than the screen would allow. */
+        const val REFRESH_BUDGET_MS = 60_000L
     }
 }

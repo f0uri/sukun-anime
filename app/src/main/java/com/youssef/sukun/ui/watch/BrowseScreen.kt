@@ -94,11 +94,9 @@ fun BrowseScreen(
         try {
             for (source in wanted) {
                 if (source.browserOnly) continue
-                // Every source call is bounded and cannot throw past this point, so the
+                // Every source call is bounded by its own client timeouts, so the
                 // loading state always resolves, whatever the site answers.
-                val shows = runCatching {
-                    kotlinx.coroutines.withTimeout(20000L) { source.catalogue() }
-                }.getOrNull()
+                val shows = runCatching { source.catalogue() }.getOrNull()
                 if (shows == null) {
                     failed = true
                     continue
