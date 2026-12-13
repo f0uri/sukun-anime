@@ -20,8 +20,8 @@ object WitanimeSource : StreamSource {
     override val id: String = "witanime"
     override val label: String = "Witanime"
     override val browserOnly: Boolean = true
-    /** The site the embed host accepts as the only referer. */
-    val referer: String = "https://witanime.site/"
+    /** The site's own address, sent as the referer on its page reads. */
+    private val referer: String = "https://witanime.site/"
     override val homeUrl: String = "https://witanime.site/"
 
     /** The site's own search page, and one show link out of it. */
@@ -33,11 +33,6 @@ object WitanimeSource : StreamSource {
     private const val EPISODES_JS =
         "(function(){var o=[];document.querySelectorAll(\"a[href*='/watch/']\")" +
             ".forEach(function(a){o.push(a.href)});return JSON.stringify(o)})()"
-
-    /** The frame an episode page mounts: the gate, or the embed it points at. */
-    private const val FRAME_JS =
-        "(function(){var f=document.querySelector('iframe');" +
-            "return f? f.src : ''})()"
 
     private val WATCH_NUMBER = Regex("""/watch/[^/]+/(\d+)""")
 
@@ -240,75 +235,17 @@ object WitanimeSource : StreamSource {
         return rows.values.sortedBy { it.number }
     }
 
-    /**
-     * The stream, from the episode's own page: the frame it mounts is the gate, and the
-     * gate answers the embed host only with this site as its referer.
-     */
-    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
-        withContext(Dispatchers.IO) {
-            val context = Sources.context ?: return@withContext null
-            val answer = runCatching {
-                BrowserFetch.outcome(context, episode.key, FRAME_JS, 30_000L)
-            }.getOrNull()
-            lastDecline = declineOf(answer)
-            val frame = (answer as? Clearance.Outcome.Loaded)?.body?.trim()
-            if (frame.isNullOrBlank()) {
-                NetLog.note("witanime: the episode page mounted no frame")
-                return@withContext null
-            }
-            val file = resolve(frame)
-            if (file.isNullOrBlank()) {
-                NetLog.note("witanime: the frame gave no file")
-                return@withContext null
-            }
-            SourceStream(file, hls = file.contains(".m3u8"), quality = "")
-        }
-
-    /**
-     * The site's own search route. It is /search?q=, not the WordPress-shaped /?s= this used
-     * to ask: the old address answered the home page, so the search never found a show and
-     * witanime declined every title without ever being asked properly.
-     */
+    /** The site's own search route: /search?q=, not the old WordPress-shaped /?s=. */
     override fun searchUrl(query: String): String =
         HOST + "/search?q=" + android.net.Uri.encode(query)
 
-    override fun isStreamFrame(url: String): Boolean =
-        url.contains("/watch/stream-gate/") ||
-            (url.contains("/embed/") && url.contains("soraplay"))
-
-    override suspend fun resolve(embedUrl: String): String? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(embedUrl)
-            .header("Referer", referer)
-            .header("User-Agent", UA)
-            // The browser earned the clearance; the plain client spends it, so a solve
-            // happens once per host instead of once per request.
-            .header("Cookie", BrowserFetch.cookies(embedUrl))
-            .get()
-            .build()
-        val body = runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
-            }
-        }.getOrNull() ?: return@withContext null
-        fileUrl(body)
-    }
-
     /**
-     * The embed page carries a JW Player config whose file field is a plain MP4; a sources
-     * list holds the same address. The path token rotates per embed request, so this runs
-     * on every play and nothing is cached.
+     * witanime never plays.
+     *
+     * Its watch page mounts a player only after a click on «انقر للتشغيل», the frame it mounts
+     * is a single-use stream-gate, and what that gate opens for the episodes we tested is a
+     * MEGA embed or a one-shot 4shared link bound to the client that asked. None of that can be
+     * handed to our player, so this source lists and does not stream, by his decision.
      */
-    private fun fileUrl(body: String): String? {
-        val patterns = listOf(
-            Regex("""["']?file["']?\s*:\s*["'](https?://[^"']+)["']"""),
-            Regex("""["']?src["']?\s*:\s*["'](https?://[^"']+\.mp4[^"']*)["']""")
-        )
-        for (pattern in patterns) {
-            val raw = pattern.find(body)?.groupValues?.get(1) ?: continue
-            val url = raw.replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/")
-            if (url.startsWith("http") && !url.contains("embed")) return url
-        }
-        return null
-    }
+    override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
 }

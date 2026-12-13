@@ -149,7 +149,9 @@ object Streams {
         forTitle(listOf(title), episode)
 
     suspend fun forTitle(titles: List<String>, episode: Int): ResolvedStream? {
-        for (source in Sources.animeSources) {
+        // The stream chain, not the list chain: which source produced the row must not decide
+        // who is allowed to play it.
+        for (source in Sources.streamSources) {
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching { attempt(source, titles, episode) }.getOrNull()
             }

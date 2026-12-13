@@ -282,17 +282,6 @@ class AnimeDetailsViewModel(
                 val from = com.youssef.sukun.data.source.Sources.byId(found.sourceId).label
                 noteFor(asked, why, from)
             }
-            // A list the phone read from witanime is handed to the resolver, so the next
-            // device does not have to read it in a browser at all. Fire and forget.
-            if (found != null && found.sourceId == "witanime" && found.episodes.isNotEmpty()) {
-                com.youssef.sukun.data.net.ResolverClient.postEpisodes(
-                    anilistId = animeId,
-                    source = "witanime",
-                    ref = "https://witanime.site/anime/" + found.show.id,
-                    title = found.show.title,
-                    episodes = found.episodes
-                )
-            }
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
                 found?.episodes.orEmpty()
@@ -364,8 +353,16 @@ class AnimeDetailsViewModel(
                     )
                 }
             } else null
+            // The row's own source is asked only when that source is allowed to play. A
+            // witanime row is a list row: its page mounts no player, so asking it is what put
+            // every tap on «الصفحة لا تعرض مشغّلًا لهذه الحلقة».
+            val canPlay = known?.sourceId?.let { id ->
+                com.youssef.sukun.data.source.Sources.streamSources.any { it.id == id }
+            } == true
             val fromRow =
-                if (known != null && known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID) {
+                if (known != null && canPlay &&
+                    known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID
+                ) {
                     com.youssef.sukun.data.source.Streams.playFrom(known, number)
                 } else null
             val resolved = fromResolver

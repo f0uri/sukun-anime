@@ -143,44 +143,6 @@ object Anime4upSource : StreamSource {
             // which is why every anime4up tap used to fail even though the page has a player.
             val detail = get("$BASE/data/details/${show.id}.json") ?: return@withContext null
             val servers = serversFor(detail, episode.key, episode.number)
-            // megamax first: it is the fastest path we have (~1.7 s to first media bytes) and
-            // for some episodes it is the only server listed at all.
-            var megamaxOffered = false
-            var megamaxFailed = false
-            for (mirror in servers) {
-                val host = mirror.optString("host")
-                if (!host.contains("mega", ignoreCase = true)) continue
-                val embed = mirror.optString("embed_url")
-                if (embed.isEmpty()) continue
-                megamaxOffered = true
-                when (val answer = com.youssef.sukun.data.net.MegamaxResolver.resolve(embed)) {
-                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Play ->
-                        return@withContext SourceStream(answer.url, hls = true, quality = answer.quality)
-                    is com.youssef.sukun.data.net.MegamaxResolver.Result.NoStream ->
-                        // The file exists but has only external mirrors: move on quietly.
-                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: no native stream")
-                    com.youssef.sukun.data.net.MegamaxResolver.Result.Changed -> {
-                        // The player family redeployed. This is the one worth a warning, and
-                        // the one the screen can name.
-                        megamaxFailed = true
-                        lastDecline = "changed"
-                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: family changed")
-                    }
-                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Failed -> {
-                        megamaxFailed = true
-                        lastDecline = "failed"
-                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: failed")
-                    }
-                }
-            }
-            // Two different states, and they must not read the same: a page that lists no
-            // megamax server at all is simply a page for another source, while a megamax that
-            // would not resolve is the family changing under us.
-            if (!megamaxOffered) {
-                com.youssef.sukun.data.net.NetLog.note("anime4up: no megamax server on this page")
-            } else if (!megamaxFailed) {
-                com.youssef.sukun.data.net.NetLog.note("anime4up: megamax offered, no stream")
-            }
             // Then mp4upload, the one host that reliably hands over a direct file, ordered
             // ahead of the rest. Some of its pages say the video was removed; that is its own
             // answer, not a failure to hide, so it is logged and the loop moves on.
@@ -216,6 +178,46 @@ object Anime4upSource : StreamSource {
                 if (embed.isEmpty()) continue
                 val playlist = playlistFrom(embed) ?: continue
                 return@withContext SourceStream(playlist, hls = true, quality = masterQuality(playlist))
+            }
+            // megamax last: it is the fastest path and for some episodes the only server listed at
+            // all, but its streams carry no Arabic subtitles (verified: a single 1080p variant,
+            // no EXT-X-MEDIA subtitle rendition, and no Arabic text in the frames), which for
+            // his audience is a broken episode. The subtitled sources are asked first.
+            var megamaxOffered = false
+            var megamaxFailed = false
+            for (mirror in servers) {
+                val host = mirror.optString("host")
+                if (!host.contains("mega", ignoreCase = true)) continue
+                val embed = mirror.optString("embed_url")
+                if (embed.isEmpty()) continue
+                megamaxOffered = true
+                when (val answer = com.youssef.sukun.data.net.MegamaxResolver.resolve(embed)) {
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Play ->
+                        return@withContext SourceStream(answer.url, hls = true, quality = answer.quality)
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.NoStream ->
+                        // The file exists but has only external mirrors: move on quietly.
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: no native stream")
+                    com.youssef.sukun.data.net.MegamaxResolver.Result.Changed -> {
+                        // The player family redeployed. This is the one worth a warning, and
+                        // the one the screen can name.
+                        megamaxFailed = true
+                        lastDecline = "changed"
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: family changed")
+                    }
+                    is com.youssef.sukun.data.net.MegamaxResolver.Result.Failed -> {
+                        megamaxFailed = true
+                        lastDecline = "failed"
+                        com.youssef.sukun.data.net.NetLog.note("anime4up megamax: failed")
+                    }
+                }
+            }
+            // Two different states, and they must not read the same: a page that lists no
+            // megamax server at all is simply a page for another source, while a megamax that
+            // would not resolve is the family changing under us.
+            if (!megamaxOffered) {
+                com.youssef.sukun.data.net.NetLog.note("anime4up: no megamax server on this page")
+            } else if (!megamaxFailed) {
+                com.youssef.sukun.data.net.NetLog.note("anime4up: megamax offered, no stream")
             }
             null
         }

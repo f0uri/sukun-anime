@@ -159,7 +159,9 @@ fun BrowseScreen(
                                 message = "جارٍ تجهيز الحلقة"
                                 scope.launch {
                                     val resolved = runCatching {
-                                        if (show.first in Sources.animeSources) {
+                                        // Who may play, not who listed: a witanime row is
+                                        // listed here and played by the stream chain.
+                                        if (show.first in Sources.streamSources) {
                                             Streams.forTitle(show.second.title, episode.number)
                                         } else {
                                             show.first.stream(show.second, episode)?.let {
