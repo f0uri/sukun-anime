@@ -180,6 +180,10 @@ object Streams {
                 runCatching { attempt(source, titles, episode) }.getOrNull()
             }
             if (resolved != null) {
+                // A chain that ended with an answer has nothing to explain, so the word kept
+                // for the failure line is cleared rather than left over from a source that
+                // was passed on the way.
+                lastChainDecline = null
                 com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": served it")
                 return resolved
             }
