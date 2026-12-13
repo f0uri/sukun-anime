@@ -51,6 +51,7 @@ import com.youssef.sukun.ui.components.IosSectionHeader
 import com.youssef.sukun.ui.components.IosSwitch
 import com.youssef.sukun.ui.components.glassyPress
 import com.youssef.sukun.ui.theme.IosColors
+import com.youssef.sukun.ui.theme.NaghmaRow
 import com.youssef.sukun.ui.theme.IosFonts
 import com.youssef.sukun.ui.theme.naghmaColors
 import java.time.LocalTime

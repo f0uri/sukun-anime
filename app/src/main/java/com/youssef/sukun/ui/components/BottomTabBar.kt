@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
@@ -64,7 +64,7 @@ fun BottomTabBar(
     val haptic = LocalHapticFeedback.current
     val tabs = listOf(
         Triple(NaghmaTab.ANIME, Icons.Filled.Home, R.string.tab_anime),
-        Triple(NaghmaTab.FILMS, Icons.Filled.Movie, R.string.tab_films),
+        Triple(NaghmaTab.FILMS, Icons.Filled.LocalMovies, R.string.tab_films),
         Triple(NaghmaTab.FOLLOWING, Icons.Filled.Notifications, R.string.tab_following)
     )
     val selectedIndex = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
