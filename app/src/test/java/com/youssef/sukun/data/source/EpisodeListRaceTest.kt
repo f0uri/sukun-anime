@@ -150,6 +150,49 @@ class EpisodeListRaceTest {
         assertTrue("the source with another show was asked", other.asked)
     }
 
+    /**
+     * A read that cannot be interrupted must not hold the list.
+     *
+     * A plain OkHttp call does not look at cancellation, so the walk cannot rely on cancel() to
+     * end a child. The winner has to be handed back while the slow read is still on the wire,
+     * which is what a coroutineScope could not do: it waited for every child.
+     */
+    @Test
+    fun aSourceThatCannotBeCancelledDoesNotHoldTheWinner() = runBlocking {
+        val quick = FakeSource("quick", ms = 50, rows = 3, catalogue = listOf(show("Hoppers")))
+        val stuck = StuckSource("stuck", 2_000L)
+
+        val started = System.currentTimeMillis()
+        val listing = Streams.episodeList(listOf("Hoppers"), null, listOf(stuck, quick))
+        val took = System.currentTimeMillis() - started
+
+        assertEquals("quick", listing?.sourceId)
+        assertTrue(
+            "the list waited for a read that cannot be cancelled: " + took + " ms",
+            took < 1_000L
+        )
+    }
+
+    /** A source whose read blocks its thread and never looks at cancellation. */
+    private class StuckSource(sourceId: String, private val ms: Long) : StreamSource {
+        override val id: String = sourceId
+        override val label: String = sourceId
+        override val browserOnly: Boolean = false
+        override val homeUrl: String = ""
+        override fun searchUrl(query: String): String = ""
+
+        override suspend fun catalogue(): List<SourceShow> =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Thread.sleep(ms)
+                listOf(SourceShow(id = "1", title = "Hoppers", cover = "", episodes = 9, year = 0))
+            }
+
+        override suspend fun episodes(show: SourceShow): List<SourceEpisode> =
+            (1..9).map { SourceEpisode(it, "الحلقة $it", "k$it") }
+
+        override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? = null
+    }
+
     @Test
     fun nothingAnsweredIsNothing() = runBlocking {
         val one = FakeSource("one", ms = 20, rows = 5, catalogue = listOf(show("Bleach")))

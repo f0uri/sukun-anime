@@ -22,9 +22,12 @@ object Streams {
     /**
      * A source is now read in the browser, which takes longer than a plain request: the
      * page has to load before its text is read. Fifteen seconds cut every browser read off
-     * before it could answer.
+     * before it could answer, and ten seconds cut it off sooner still, so this sits above the
+     * browser read's own 25 s budget. It costs nothing on the happy path: the walk hands back
+     * the first answer the moment it arrives, and this only bounds a source that has not
+     * spoken yet.
      */
-    private const val PER_SOURCE_MS = 10_000L
+    private const val PER_SOURCE_MS = 30_000L
 
     /**
      * True when the last walk refused a list because its length could not be this entry's.
@@ -93,38 +96,56 @@ object Streams {
         titles: List<String>,
         knownCount: Int? = null,
         chain: List<StreamSource> = Sources.animeSources
-    ): EpisodeListing? = kotlinx.coroutines.coroutineScope {
+    ): EpisodeListing? {
         lastRefused = false
-        val winner = kotlinx.coroutines.CompletableDeferred<EpisodeListing>()
+        if (chain.isEmpty()) return null
+        val outcome = kotlinx.coroutines.CompletableDeferred<EpisodeListing?>()
         val declines = java.util.Collections.synchronizedList(ArrayList<String>())
-        // Asked in parallel for the same reason the stream chain is: in series the first open
-        // of a show waited for witanime's browser read (up to 45 s) before snoanime was even
-        // started, so a cold list looked like a list that never loads.
-        val workers = chain.map { source ->
-            launch(kotlinx.coroutines.Dispatchers.IO) {
-                val listing = withTimeoutOrNull(PER_SOURCE_MS) {
-                    runCatching { walk(source, titles, knownCount) }.getOrNull()
-                }
-                if (listing != null) {
-                    com.youssef.sukun.data.net.NetLog.note(
-                        "episodes " + source.id + ": " + listing.episodes.size + " rows"
-                    )
-                    if (!winner.isCompleted) winner.complete(listing)
-                } else {
-                    source.lastDecline?.let { declines.add(source.id + "|" + it) }
-                    com.youssef.sukun.data.net.NetLog.note(
-                        "episodes " + source.id + ": nothing for this title"
-                    )
+        val left = java.util.concurrent.atomic.AtomicInteger(chain.size)
+        // The walk runs in a scope of its own, never in the caller's. A coroutineScope does not
+        // return until every child has finished, and cancel() cannot interrupt a plain OkHttp
+        // call, so one source still on the wire held the whole list: a winner at one second
+        // waited for a browser read's socket timeout before the screen was given its rows.
+        val job = kotlinx.coroutines.SupervisorJob()
+        val walkScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + job)
+        try {
+            // Asked in parallel for the same reason the stream chain is: in series the first
+            // open of a show waited for witanime's browser read before snoanime was started.
+            for (source in chain) {
+                walkScope.launch {
+                    try {
+                        val listing = withTimeoutOrNull(PER_SOURCE_MS) {
+                            runCatching { walk(source, titles, knownCount) }.getOrNull()
+                        }
+                        if (listing != null) {
+                            com.youssef.sukun.data.net.NetLog.note(
+                                "episodes " + source.id + ": " + listing.episodes.size + " rows"
+                            )
+                            if (!outcome.isCompleted) outcome.complete(listing)
+                        } else {
+                            source.lastDecline?.let { declines.add(source.id + "|" + it) }
+                            com.youssef.sukun.data.net.NetLog.note(
+                                "episodes " + source.id + ": nothing for this title"
+                            )
+                        }
+                    } finally {
+                        // The last source to speak ends the wait, so a title nobody carries
+                        // reports itself now instead of sitting out the ceiling.
+                        if (left.decrementAndGet() == 0 && !outcome.isCompleted) {
+                            outcome.complete(null)
+                        }
+                    }
                 }
             }
-        }
-        val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
-        workers.forEach { it.cancel() }
-        // A note that explains rows which came from the base show outranks a source's decline.
-        when {
-            answer == null -> null
-            answer.approximate -> answer.copy(declined = null)
-            else -> answer.copy(declined = declines.firstOrNull())
+            val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { outcome.await() }
+            // A note that explains rows which came from the base show outranks a source's decline.
+            return when {
+                answer == null -> null
+                answer.approximate -> answer.copy(declined = null)
+                else -> answer.copy(declined = declines.firstOrNull())
+            }
+        } finally {
+            job.cancel()
         }
     }
 
@@ -246,7 +267,7 @@ object Streams {
      */
     internal fun baseOf(title: String): String {
         val formatTail = Regex(
-            """\s*(pilot\s+movie|the\s+movie|movie|film|pilot|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
+            """\s*(pilot\s+movie|pilot[\s-]*ban|the\s+movie|movie|film|pilot|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
             RegexOption.IGNORE_CASE
         )
         fun strip(text: String): String {
