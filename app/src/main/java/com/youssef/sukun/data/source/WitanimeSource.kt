@@ -235,6 +235,10 @@ object WitanimeSource : StreamSource {
         return rows.values.sortedBy { it.number }
     }
 
+    /** The site's own search route: /search?q=, not the old WordPress-shaped /?s=. */
+    override fun searchUrl(query: String): String =
+        HOST + "/search?q=" + android.net.Uri.encode(query)
+
     /**
      * witanime never plays.
      *
