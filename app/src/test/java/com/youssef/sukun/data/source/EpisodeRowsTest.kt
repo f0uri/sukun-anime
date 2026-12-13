@@ -80,4 +80,33 @@ class EpisodeRowsTest {
         assertEquals("الحلقة 2", rows[1].title)
         assertEquals("k", rows[1].key)
     }
+
+    @Test
+    fun aWholeSourceListWinsOverAnUnknownCount() {
+        // The count is missing and the source lists the show's whole run: the run is the list.
+        val rows = (1..19).map {
+            SourceEpisode(number = it, title = "الحلقة $it", key = "ep-$it")
+        }
+        val built = EpisodeRows.build(0, rows)
+        assertEquals(19, built.size)
+        assertEquals("ep-1", built.first().key)
+        assertEquals("ep-19", built.last().key)
+    }
+
+    @Test
+    fun aCountThatKnowsMoreKeepsItsRowsAndBorrowsTheSourceAddresses() {
+        val rows = listOf(SourceEpisode(number = 2, title = "الحلقة 2", key = "ep-2"))
+        val built = EpisodeRows.build(3, rows)
+        assertEquals(listOf(1, 2, 3), built.map { it.number })
+        assertEquals("ep-2", built[1].key)
+        assertEquals("", built[0].key)
+        assertEquals("", built[2].key)
+    }
+
+    @Test
+    fun oneRowFromTheSourceIsStillOneRow() {
+        val rows = listOf(SourceEpisode(number = 1, title = "الحلقة 1", key = "ep-1"))
+        assertEquals(1, EpisodeRows.build(0, rows).size)
+        assertEquals(1, EpisodeRows.build(1, rows).size)
+    }
 }

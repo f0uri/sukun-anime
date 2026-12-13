@@ -69,9 +69,27 @@ class AnimeDetailsViewModel(
     val downloadingEpisode: StateFlow<Int?> = _downloadingEpisode
     private val _playLocal = MutableStateFlow<Pair<java.io.File, String>?>(null)
     val playLocal: StateFlow<Pair<java.io.File, String>?> = _playLocal
+    /** Set when every API source refused: the screen opens the browser path with this title. */
+    private val _browserFallback = MutableStateFlow<String?>(null)
+    val browserFallback: StateFlow<String?> = _browserFallback
     private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
     private var episodesLoaded = false
+    /**
+     * Every name we hold for this show. The Arabic sources list Arabic titles, AniList
+     * gives English and romaji and native, and a match on any one of them is a match.
+     */
+    private fun titlesFor(fallback: String): List<String> {
+        val anime = _anime.value
+        val names = listOfNotNull(
+            anime?.titleEnglish,
+            anime?.titleRomaji,
+            anime?.titleNative,
+            fallback
+        ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return names.ifEmpty { listOf(fallback) }
+    }
+
     /** The source that listed these rows, with the show it matched. */
     private var listing: com.youssef.sukun.data.source.Streams.EpisodeListing? = null
 
@@ -111,7 +129,7 @@ class AnimeDetailsViewModel(
         _episodesLoading.value = episodeCount <= 0
         _episodeMessage.value = null
         viewModelScope.launch {
-            val found = com.youssef.sukun.data.source.Streams.episodeList(title)
+            val found = com.youssef.sukun.data.source.Streams.episodeList(titlesFor(title))
             listing = found
             val rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
@@ -145,10 +163,13 @@ class AnimeDetailsViewModel(
             val resolved = (if (known != null) {
                 com.youssef.sukun.data.source.Streams.playFrom(known, number)
             } else null)
-                ?: com.youssef.sukun.data.source.Streams.forTitle(title, number)
+                ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
             _playingEpisode.value = null
             if (resolved == null) {
+                // Both API sources refused. witanime is the last resort and it only works
+                // inside a real browser, so the screen hands the title to that path.
                 _episodeMessage.value = "تعذر تشغيل الحلقة"
+                _browserFallback.value = title
             } else {
                 com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
                 _play.value = resolved
@@ -164,7 +185,7 @@ class AnimeDetailsViewModel(
         _downloadingEpisode.value = number
         _episodeMessage.value = null
         viewModelScope.launch {
-            val resolved = com.youssef.sukun.data.source.Streams.forTitle(title, number)
+            val resolved = com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
             _downloadingEpisode.value = null
             if (resolved == null) {
                 _episodeMessage.value = "تعذر تنزيل الحلقة"
@@ -194,6 +215,10 @@ class AnimeDetailsViewModel(
 
     fun clearPlayLocal() {
         _playLocal.value = null
+    }
+
+    fun clearBrowserFallback() {
+        _browserFallback.value = null
     }
 
     fun clearPlay() {

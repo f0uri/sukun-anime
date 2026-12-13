@@ -11,12 +11,14 @@ package com.youssef.sukun.data.source
 object EpisodeRows {
 
     fun build(count: Int, fromSource: List<SourceEpisode>): List<SourceEpisode> {
-        // A source that lists more rows than the count knows about wins: a completed show
-        // that AniList reports as one episode is exactly that case.
-        if (fromSource.size > count) return fromSource.sortedBy { it.number }
-        // One episode is the same doubt: trust the source's own list when it has one, and
-        // still show the single row when it has none.
-        if (count <= 1 && fromSource.isNotEmpty()) return fromSource.sortedBy { it.number }
+        // A source that lists as many rows as the count knows, or more, wins outright: its
+        // rows are the ones with an address behind them. This is the case the details
+        // screen lives in now that the source hands back a show's whole episode list.
+        if (fromSource.size >= count && fromSource.isNotEmpty()) {
+            return fromSource.sortedBy { it.number }
+        }
+        // The count knows more than the source listed: keep every row the count knows about
+        // and use the source's own address wherever the two agree on the number.
         val titled = fromSource.associateBy { it.number }
         return (1..count).map { number ->
             val known = titled[number]
