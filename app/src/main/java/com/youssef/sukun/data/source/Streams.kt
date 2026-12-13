@@ -193,7 +193,8 @@ object Streams {
         // One line that names every source that was asked, so a tap's failure reads as the
         // chain's own answer instead of a gap between the lines above.
         com.youssef.sukun.data.net.NetLog.note(
-            "play: none of " + chain.joinToString(", ") { it.id } + " has this show or episode"
+            "play: none of " + chain.joinToString(", ") { it.id } + " has this show or episode," +
+                " asked with: " + titles.joinToString(" | ").take(180)
         )
         return null
     }
@@ -212,7 +213,11 @@ object Streams {
             pick(source.catalogue(), titles)
         }
         if (show == null) {
-            com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": no show for these titles")
+            // The names, not only the verdict: "no show for these titles" cannot be checked
+            // without them, and a wrong name and a missing show look identical without it.
+            com.youssef.sukun.data.net.NetLog.note(
+                "play " + source.id + ": no show for " + titles.joinToString(" | ").take(180)
+            )
             return null
         }
         val wanted = source.episodes(show).firstOrNull { it.number == episode }
