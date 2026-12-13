@@ -394,9 +394,15 @@ class AnimeDetailsViewModel(
             _playingEpisode.value = null
             if (resolved == null) {
                 // Nothing in the chain has this episode. The answer is one line of our own
-                // text: a page that renders the site is never shown to him, not even as a
-                // last resort, because a site on screen is exactly what he ruled out.
-                _episodeMessage.value = "تعذر تشغيل الحلقة"
+                // text, and it says which thing went wrong: a challenge, a page with no
+                // player, or an episode no source ever listed are three different problems.
+                val declined = known?.sourceId?.let {
+                    com.youssef.sukun.data.source.Sources.byId(it).lastDecline
+                }
+                _episodeMessage.value = com.youssef.sukun.data.source.TapFailure.describe(
+                    decline = declined,
+                    hadRow = known?.episodes?.any { it.number == number } == true
+                )
             } else {
                 com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)
                 _play.value = resolved
