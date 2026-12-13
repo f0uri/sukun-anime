@@ -248,11 +248,6 @@ fun HomeScreen(
                     onClick = { viewModel.selectCategory(HomeCategory.AIRING) }
                 )
                 IosChip(
-                    text = stringResource(R.string.section_soon),
-                    selected = category == HomeCategory.UPCOMING,
-                    onClick = { viewModel.selectCategory(HomeCategory.UPCOMING) }
-                )
-                IosChip(
                     text = stringResource(R.string.section_top),
                     selected = category == HomeCategory.TOP,
                     onClick = { viewModel.selectCategory(HomeCategory.TOP) }

@@ -1,12 +1,18 @@
 package com.youssef.sukun.data.source
 
 import android.content.Context
-import com.youssef.sukun.data.net.AkwamHttp
+import com.youssef.sukun.data.net.BrowserFetch
+import com.youssef.sukun.data.net.Fetch
 import com.youssef.sukun.data.net.NetLog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -33,6 +39,24 @@ class AkwamSource(private val context: Context) : StreamSource {
     override fun isStreamFrame(url: String): Boolean = false
     override suspend fun resolve(embedUrl: String): String? = null
 
+    /**
+     * The site answers a plain client with a challenge. The browser passes it, and the
+     * cookie it wins is what the plain client then sends, so both read the same site.
+     */
+    private val browserCookies = object : CookieJar {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val header = BrowserFetch.cookies(url.toString())
+            if (header.isBlank()) return emptyList()
+            return header.split(';').mapNotNull { part ->
+                runCatching { Cookie.parse(url, part.trim()) }.getOrNull()
+            }
+        }
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            cookies.forEach { BrowserFetch.keepCookie(url.toString(), it.toString()) }
+        }
+    }
+
     /** A plain client with a normal user agent: no media trust store is involved here. */
     private val client = OkHttpClient.Builder()
         // A call that never returns would leave the screen waiting with no exception, so
@@ -40,61 +64,151 @@ class AkwamSource(private val context: Context) : StreamSource {
         .callTimeout(20, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .cookieJar(browserCookies)
         .build()
 
     private val cacheFile: File get() = File(context.filesDir, "akwam-catalogue.json")
 
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Volatile private var refreshing = false
+    @Volatile private var primed = false
+
+    /**
+     * Loads the site once in a real browser so it can set whatever it wants set, then
+     * reports in Diagnostics what that pass actually produced.
+     */
+    private suspend fun prime() {
+        if (primed) return
+        primed = true
+        val title = runCatching {
+            BrowserFetch.read(context, "$BASE/movies?page=1", "document.title", 25_000L)
+        }.getOrNull()
+        val kept = BrowserFetch.cookies(BASE).isNotBlank()
+        NetLog.note(
+            "akwam browser pass: " +
+                (if (title == null) "no page" else "page loaded") +
+                ", cookies " + (if (kept) "kept" else "none")
+        )
+    }
+
+    /**
+     * The films screen opens with no network at all: the list comes from the copy on
+     * disk, or from the snapshot shipped inside the APK on a first run. The sitemaps are
+     * read afterwards, in the background, and replace that copy only when the whole
+     * refresh succeeds. A screen that cannot open offline was the defect, not the timeout.
+     */
     override suspend fun catalogue(): List<SourceShow> = withContext(Dispatchers.IO) {
-        cached().ifEmpty { refresh() }
+        val local = cached().ifEmpty { snapshot() }
+        if (local.isEmpty()) return@withContext refresh()
+        refreshLater()
+        local
+    }
+
+    /** One refresh at a time, off the screen's path. */
+    private fun refreshLater() {
+        synchronized(this) {
+            if (refreshing) return
+            refreshing = true
+        }
+        scope.launch {
+            try {
+                refresh()
+            } finally {
+                synchronized(this@AkwamSource) { refreshing = false }
+            }
+        }
     }
 
     /** Reads the sitemaps and rewrites the local copy. Safe to call from the background. */
     suspend fun refresh(): List<SourceShow> = withContext(Dispatchers.IO) {
+        val deadline = System.currentTimeMillis() + REFRESH_BUDGET_MS
         val shows = ArrayList<SourceShow>()
+        var complete = true
         for (file in SITEMAPS) {
-            val xml = text("$BASE/sitemap/$file") ?: continue
-            Regex("<loc>([^<]+)</loc>").findAll(xml).forEach { match ->
-                val url = match.groupValues[1].trim()
-                val path = url.removePrefix(BASE)
-                val isFilm = path.startsWith("/movie/")
-                val isSeries = path.startsWith("/series/")
-                if (!isFilm && !isSeries) return@forEach
-                val slug = path.substringAfterLast('/').replace('-', ' ')
-                if (slug.isBlank()) return@forEach
+            // The budget is checked between requests; each request is bounded by the
+            // client's own callTimeout, not by a timeout wrapped around a blocking call.
+            if (System.currentTimeMillis() >= deadline) {
+                complete = false
+                break
+            }
+            var xml = text("$BASE/sitemap/$file")
+            if (xml == null) {
+                // The plain client was refused. Let the browser load the site once and
+                // try the same request again with the cookies it won.
+                prime()
+                xml = text("$BASE/sitemap/$file")
+            }
+            if (xml == null) {
+                complete = false
+                break
+            }
+            AkwamCatalogue.parseSitemap(xml, BASE).forEach { entry ->
                 shows.add(
                     SourceShow(
-                        id = url,
-                        title = slug,
+                        id = entry.url,
+                        title = entry.title,
                         cover = "",
                         // The sitemap only lists pages that exist, so each one has a page
                         // to open. An empty episode list is reported on the detail screen.
                         episodes = 1,
-                        year = 0
+                        year = entry.year
                     )
                 )
             }
         }
+        // A partial catalogue is worse than the copy already on disk.
+        if (!complete || shows.isEmpty()) return@withContext cached()
         val distinct = shows.distinctBy { it.id }
         save(distinct)
         distinct
     }
 
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
-        val document = page(show.id) ?: return@withContext emptyList()
-        val episodeLinks = document.select("a[href*='/episode/']")
-            .map { it.absUrl("href") }
-            .filter { it.isNotEmpty() }
-            .distinct()
-        if (episodeLinks.isNotEmpty()) {
-            return@withContext episodeLinks.mapIndexed { index, link ->
-                val number = Regex("""الحلقة-(\d+)""").find(link)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: (index + 1)
-                SourceEpisode(number = number, title = "الحلقة $number", key = link)
-            }.sortedBy { it.number }
+        val document = page(show.id)
+        val episodeLinks = document?.select("a[href*='/episode/']")
+            ?.map { it.absUrl("href") }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            .orEmpty()
+        if (episodeLinks.isNotEmpty()) return@withContext numbered(episodeLinks)
+        val watch = document?.select("a[href*='/watch/']")?.firstOrNull()?.absUrl("href")
+        if (!watch.isNullOrEmpty()) {
+            return@withContext listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
         }
-        val watch = document.select("a[href*='/watch/']").firstOrNull()?.absUrl("href")
-            ?: return@withContext emptyList()
-        listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
+        // The plain client got nothing back: read the page in the browser and take the
+        // links the page itself carries.
+        prime()
+        val fromBrowser = browserLinks(show.id)
+        if (fromBrowser.isEmpty()) return@withContext emptyList()
+        numbered(fromBrowser)
+    }
+
+    private fun numbered(links: List<String>): List<SourceEpisode> =
+        links.mapIndexed { index, link ->
+            val number = Regex("""الحلقة-(\d+)""").find(link)?.groupValues?.get(1)?.toIntOrNull()
+                ?: (index + 1)
+            SourceEpisode(number = number, title = "الحلقة $number", key = link)
+        }.sortedBy { it.number }
+
+    /** The page's own links, read inside the browser. */
+    private suspend fun browserLinks(url: String): List<String> {
+        val raw = runCatching { BrowserFetch.read(context, url, LINKS_JS, 25_000L) }.getOrNull()
+            ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val all = (0 until array.length()).mapNotNull { index ->
+            array.optString(index).takeIf { it.isNotEmpty() }
+        }
+        val episodes = all.filter { it.contains("/episode/") }.distinct()
+        if (episodes.isNotEmpty()) return episodes
+        return all.filter { it.contains("/watch/") }.distinct().take(1)
+    }
+
+    /** The whole page as the browser sees it, for a watch page the plain client cannot open. */
+    private suspend fun browserHtml(url: String): String? {
+        prime()
+        return runCatching {
+            BrowserFetch.read(context, url, "document.documentElement.outerHTML", 30_000L)
+        }.getOrNull()
     }
 
     /**
@@ -103,9 +217,9 @@ class AkwamSource(private val context: Context) : StreamSource {
      */
     override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
         withContext(Dispatchers.IO) {
-            val document = page(episode.key) ?: return@withContext null
+            val html = page(episode.key)?.html() ?: browserHtml(episode.key) ?: return@withContext null
             val urls = Regex("""(https?://[^"'\s\\]+\.mp4[^"'\s\\]*)""")
-                .findAll(document.html())
+                .findAll(html)
                 .map { it.groupValues[1] }
                 .distinct()
                 .toList()
@@ -139,6 +253,20 @@ class AkwamSource(private val context: Context) : StreamSource {
         }
     }.getOrDefault(emptyList())
 
+    /** The catalogue shipped inside the APK, so the first run works with no network. */
+    private fun snapshot(): List<SourceShow> = runCatching {
+        val raw = context.assets.open(ASSET).bufferedReader().use { it.readText() }
+        AkwamCatalogue.parseSnapshot(raw).map { entry ->
+            SourceShow(
+                id = entry.url,
+                title = entry.title,
+                cover = "",
+                episodes = 1,
+                year = entry.year
+            )
+        }
+    }.getOrDefault(emptyList())
+
     private fun save(shows: List<SourceShow>) {
         runCatching {
             val array = JSONArray()
@@ -164,22 +292,11 @@ class AkwamSource(private val context: Context) : StreamSource {
      * One request, logged at the moment it starts and closed when it ends, so a call that
      * stalls stays visible as pending in Diagnostics instead of vanishing.
      */
-    private fun text(url: String): String? {
-        val id = NetLog.start(url, "GET", "akwam-plain")
-        val request = Request.Builder().url(url).header("User-Agent", UA).get().build()
-        var status = 0
-        var bytes = 0L
-        var error = ""
-        val body = runCatching {
-            client.newCall(request).execute().use { response ->
-                status = response.code
-                if (!response.isSuccessful) return@use null
-                response.body?.string()?.also { bytes = it.length.toLong() }
-            }
-        }.onFailure { error = it.javaClass.simpleName + ": " + (it.message ?: "") }.getOrNull()
-        NetLog.finish(id, status, bytes, error)
-        return body
-    }
+    /**
+     * One request through the plain client. The status and, when the site refuses us, the
+     * head of what it sent back are recorded in Diagnostics.
+     */
+    private fun text(url: String): String? = Fetch.text(client, url, "akwam-plain")
 
     private companion object {
         const val BASE = "https://akwam.ss"
@@ -187,5 +304,13 @@ class AkwamSource(private val context: Context) : StreamSource {
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/126.0.0.0 Mobile Safari/537.36"
         val SITEMAPS = listOf("movies-0.xml", "movies-1.xml", "series-0.xml")
+        /** Snapshot shipped in the APK: 17,040 entries, films and series. */
+        const val ASSET = "akwam-catalogue.json"
+        /** A background refresh, so it may take longer than the screen would allow. */
+        const val REFRESH_BUDGET_MS = 60_000L
+        /** The episode and watch links the page itself carries. */
+        const val LINKS_JS =
+            "(function(){var o=[];document.querySelectorAll(\"a[href*='/episode/'],a[href*='/watch/']\")" +
+                ".forEach(function(a){o.push(a.href)});return JSON.stringify(o);})()"
     }
 }

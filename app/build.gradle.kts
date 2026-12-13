@@ -14,8 +14,8 @@ android {
         applicationId = "com.youssef.sukun"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 8
-        versionName = "1.2.2"
+        versionCode = 9
+        versionName = "1.3.0"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -149,4 +149,9 @@ dependencies {
 
     // Desugar
     coreLibraryDesugaring(libs.core.library.desugaring)
+
+    // Tests that must pass before a release: the filters and the films load, no network.
+    testImplementation("junit:junit:4.13.2")
+    // The real org.json, so the snapshot parser can be tested off the device.
+    testImplementation("org.json:json:20240303")
 }
