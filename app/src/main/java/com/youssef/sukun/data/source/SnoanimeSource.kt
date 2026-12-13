@@ -130,7 +130,16 @@ object SnoanimeSource : StreamSource {
      */
     private suspend fun get(url: String): String? {
         val context = Sources.context
-        if (context != null) {
+        // A WebView resolves names with the system resolver, so on a network that blocks this
+        // host by name the browser read cannot succeed and would spend 25 seconds proving it.
+        val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }.getOrDefault("")
+        val browserCanWork = context != null && com.youssef.sukun.data.net.DohDns.systemKnows(host)
+        if (context != null && !browserCanWork) {
+            com.youssef.sukun.data.net.NetLog.note(
+                "snoanime: the browser is skipped, the system resolver has no address for " + host
+            )
+        }
+        if (context != null && browserCanWork) {
             val fromBrowser = runCatching {
                 com.youssef.sukun.data.net.BrowserFetch.text(context, url, 25_000L)
             }.getOrNull()

@@ -48,18 +48,30 @@ object DohDns : Dns {
             addresses.takeIf { System.currentTimeMillis() - at < TTL_MS }
         }
         if (!kept.isNullOrEmpty()) return kept
+        val started = System.currentTimeMillis()
         val resolved = runCatching { query(hostname) }.getOrNull().orEmpty()
         if (resolved.isNotEmpty()) {
             cache[hostname] = resolved to System.currentTimeMillis()
             NetLog.note(
                 "dns " + hostname + ": the system resolver had no address, DoH gave " +
-                    resolved.first().hostAddress
+                    resolved.first().hostAddress + " in " +
+                    (System.currentTimeMillis() - started) + " ms"
             )
             return resolved
         }
         NetLog.note("dns " + hostname + ": no address from the system resolver or from DoH")
         throw UnknownHostException(hostname + ": no address from the system resolver or from DoH")
     }
+
+    /**
+     * Whether the system resolver knows this name at all, without asking DoH.
+     *
+     * A WebView has no custom resolver, so a page read in the browser can only fail on a name
+     * the system cannot resolve - after a 25-second wait that the plain client would have
+     * spent answering. This is the check that skips that wait.
+     */
+    fun systemKnows(hostname: String): Boolean =
+        hostname.isNotBlank() && !runCatching { Dns.SYSTEM.lookup(hostname) }.getOrNull().isNullOrEmpty()
 
     /** The addresses DoH answers for a name, A first and then AAAA. */
     private fun query(hostname: String): List<InetAddress> {

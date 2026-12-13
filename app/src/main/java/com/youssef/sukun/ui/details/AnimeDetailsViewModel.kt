@@ -320,7 +320,14 @@ class AnimeDetailsViewModel(
      * different episode is worse than an error.
      */
     fun playEpisode(title: String, number: Int) {
-        if (_playingEpisode.value != null) return
+        // A tap that is dropped here used to leave no trace at all, which reads in a paste as a
+        // tap that never happened. It is one line, and it says which episode was still busy.
+        _playingEpisode.value?.let { busy ->
+            com.youssef.sukun.data.net.NetLog.note(
+                "tap ep=" + number + " ignored: episode " + busy + " is still resolving"
+            )
+            return
+        }
         // A file already on the device plays from the device. The network is not asked.
         com.youssef.sukun.data.download.DownloadStore.localFileFor(title, number)?.let { local ->
             com.youssef.sukun.ui.watch.Playback.rememberEpisode(title, number)

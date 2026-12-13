@@ -190,6 +190,11 @@ object Streams {
             source.lastDecline?.let { lastChainDecline = source.id + "|" + it }
             com.youssef.sukun.data.net.NetLog.note("play " + source.id + ": refused or missing")
         }
+        // One line that names every source that was asked, so a tap's failure reads as the
+        // chain's own answer instead of a gap between the lines above.
+        com.youssef.sukun.data.net.NetLog.note(
+            "play: none of " + chain.joinToString(", ") { it.id } + " has this show or episode"
+        )
         return null
     }
 
