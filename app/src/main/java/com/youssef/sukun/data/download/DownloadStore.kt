@@ -54,7 +54,12 @@ object DownloadStore {
         val record = _records.value.firstOrNull { it.key == key } ?: return null
         if (record.state != DownloadState.DONE) return null
         val file = fileFor(record)
-        return file.takeIf { it.exists() && it.length() > 0 }
+        val present = file.exists() && file.length() > 0
+        // A record that says "downloaded" about a file that is gone is worse than no record:
+        // the list offers a file the device does not have, and the player would open a dead
+        // path. The file is the truth, so the record goes and the network is asked instead.
+        if (!present) remove(key)
+        return file.takeIf { present }
     }
 
     fun recordFor(showTitle: String, episodeNumber: Int): DownloadRecord? =
