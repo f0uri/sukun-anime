@@ -208,6 +208,9 @@ class AkwamSource(private val context: Context) : StreamSource {
     }
 
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
+        // The film's own page, read the way the phone's browser reads it.
+        val fromBrowser = browserLinks(show.id)
+        if (fromBrowser.isNotEmpty()) return@withContext numbered(fromBrowser)
         val document = page(show.id)
         val episodeLinks = document?.select("a[href*='/episode/']")
             ?.map { it.absUrl("href") }
@@ -219,12 +222,8 @@ class AkwamSource(private val context: Context) : StreamSource {
         if (!watch.isNullOrEmpty()) {
             return@withContext listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
         }
-        // The plain client got nothing back: read the page in the browser and take the
-        // links the page itself carries.
-        prime()
-        val fromBrowser = browserLinks(show.id)
-        if (fromBrowser.isEmpty()) return@withContext emptyList()
-        numbered(fromBrowser)
+        // Both reads came back empty: the page carries no watch link this app can use.
+        emptyList()
     }
 
     private fun numbered(links: List<String>): List<SourceEpisode> =
@@ -261,7 +260,8 @@ class AkwamSource(private val context: Context) : StreamSource {
      */
     override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
         withContext(Dispatchers.IO) {
-            val html = page(episode.key)?.html() ?: browserHtml(episode.key) ?: return@withContext null
+            val html = browserHtml(episode.key) ?: page(episode.key)?.html()
+                ?: return@withContext null
             val urls = Regex("""(https?://[^"'\s\\]+\.mp4[^"'\s\\]*)""")
                 .findAll(html)
                 .map { it.groupValues[1] }

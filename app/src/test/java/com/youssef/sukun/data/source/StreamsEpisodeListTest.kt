@@ -134,4 +134,84 @@ class StreamsEpisodeListTest {
         )
         assertNull(listing)
     }
+
+    @Test
+    fun aSeasonNeverAnswersForAnotherSeason() = runBlocking {
+        // "Bleach" is a prefix of "Bleach الموسم 3", and that prefix is what handed a
+        // season-1 screen the season-3 run.
+        val listing = Streams.episodeList(
+            titles = listOf("Bleach"),
+            chain = listOf(
+                FakeSource("s3", listOf(show("انمي Bleach الموسم 3")), episodes = rows(14))
+            )
+        )
+        assertNull(listing)
+    }
+
+    @Test
+    fun aPartNeverAnswersForTheRunBeforeIt() = runBlocking {
+        val listing = Streams.episodeList(
+            titles = listOf("Yozakura-san Chi no Daisakusen"),
+            chain = listOf(
+                FakeSource(
+                    "part2",
+                    listOf(show("انمي Yozakura-san Chi no Daisakusen Part 2 الموسم 2")),
+                    episodes = rows(21)
+                )
+            )
+        )
+        assertNull(listing)
+    }
+
+    @Test
+    fun theSameSeasonDoesMatch() = runBlocking {
+        val listing = Streams.episodeList(
+            titles = listOf("Solo Leveling الموسم 2"),
+            chain = listOf(
+                FakeSource("s2", listOf(show("انمي Solo Leveling الموسم 2")), episodes = rows(13))
+            )
+        )
+        assertEquals("s2", listing?.sourceId)
+        assertEquals(13, listing?.episodes?.size)
+    }
+
+    @Test
+    fun aLongerLatinTitleIsNotTheSameShow() = runBlocking {
+        // A sequel is its own show, not a decorated version of this one.
+        val listing = Streams.episodeList(
+            titles = listOf("Naruto"),
+            chain = listOf(
+                FakeSource(
+                    "boruto",
+                    listOf(show("Boruto: Naruto Next Generations")),
+                    episodes = rows(9)
+                )
+            )
+        )
+        assertNull(listing)
+    }
+
+    @Test
+    fun anArabicLocalisationBesideTheLatinNameIsStillTheSameShow() = runBlocking {
+        val listing = Streams.episodeList(
+            titles = listOf("Detective Conan"),
+            chain = listOf(
+                FakeSource(
+                    "arabic",
+                    listOf(show("المحقق كونان Detective Conan")),
+                    episodes = rows(4)
+                )
+            )
+        )
+        assertEquals("arabic", listing?.sourceId)
+    }
+
+    @Test
+    fun theIdentityKeepsTheSeasonAndDropsTheDecorations() {
+        assertEquals(Streams.Identity("solo leveling", 2), Streams.identity("انمي Solo Leveling الموسم 2 مترجمة اون لاين"))
+        assertEquals(Streams.Identity("bleach", 3), Streams.identity("انمي Bleach الموسم 3 الحلقة 14 والأخيرة مترجمة اون لاين"))
+        // An explicit first season is the same run as no marker at all.
+        assertEquals(Streams.identity("Attack on Titan"), Streams.identity("Attack on Titan الموسم 1"))
+        assertEquals(Streams.identity("Attack on Titan").season, 0)
+    }
 }

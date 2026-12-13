@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -164,6 +165,14 @@ fun PlayerScreen(onClose: () -> Unit) {
                     videoHeight = videoHeight,
                     modifier = Modifier.fillMaxSize()
                 )
+                // Loading is a circle in the middle of the frame, and nothing else.
+                if (buffering && !failed) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center).size(44.dp),
+                        color = colors.acc,
+                        strokeWidth = 3.dp
+                    )
+                }
                 // Resting progress: 2dp capsule, 20dp gutters, 8dp above the bottom edge,
                 // filling from the right.
                 if (duration > 0) {
@@ -413,12 +422,20 @@ private fun ControlsOverlay(
                     .tapClickable { onTogglePlay() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(34.dp)
-                )
+                if (buffering && !failed) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp),
+                        color = Color.White,
+                        strokeWidth = 2.5.dp
+                    )
+                } else {
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(28.dp))
             SkipControl(left = false, accumulated = if (!skipLeft) skipAccum else 0, alpha = alpha) {
@@ -456,7 +473,7 @@ private fun ControlsOverlay(
             ) {
                 Text(text = clock(duration), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                 Text(
-                    text = if (failed) "تعذر التشغيل" else if (buffering) "جارٍ التحميل" else clock(shownPosition),
+                    text = if (failed) "تعذر التشغيل" else clock(shownPosition),
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.End
