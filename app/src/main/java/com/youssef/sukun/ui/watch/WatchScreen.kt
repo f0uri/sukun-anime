@@ -107,19 +107,31 @@ fun WatchScreen(
                         }
                     }
                 }
+                web.webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        progress = newProgress
+                    }
+
+                    // No popup path at all: a window.open from the page is refused.
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: android.os.Message?
+                    ): Boolean = false
+                }
                 web.webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(
                         view: WebView,
                         request: WebResourceRequest
                     ): WebResourceResponse? {
                         val url = request.url.toString()
-                        if (!source.isStreamFrame(url)) return null
-                        resolve(url)
-                        return WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            ByteArrayInputStream(ByteArray(0))
-                        )
+                        if (source.isStreamFrame(url)) {
+                            resolve(url)
+                            return empty()
+                        }
+                        if (isAd(request.url.host ?: "")) return empty()
+                        return null
                     }
 
                     override fun shouldOverrideUrlLoading(
@@ -127,9 +139,14 @@ fun WatchScreen(
                         request: WebResourceRequest
                     ): Boolean {
                         val url = request.url.toString()
-                        if (!source.isStreamFrame(url)) return false
-                        resolve(url)
-                        return true
+                        if (source.isStreamFrame(url)) {
+                            resolve(url)
+                            return true
+                        }
+                        // Anything that is not the site itself stays out: no external
+                        // browser, no popunder, no redirect chain.
+                        val host = request.url.host ?: ""
+                        return !(host.endsWith("witanime.site") || host.endsWith("witanime.com"))
                     }
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -139,11 +156,6 @@ fun WatchScreen(
                     override fun onPageFinished(view: WebView?, url: String?) {
                         progress = 100
                         pageTitle = view?.title ?: ""
-                    }
-                }
-                web.webChromeClient = object : WebChromeClient() {
-                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                        progress = newProgress
                     }
                 }
                 web.loadUrl(
@@ -235,3 +247,32 @@ fun WatchScreen(
         }
     }
 }
+
+private val AD_HOSTS = listOf(
+    "renamereptiliantrance.com",
+    "a-ads.com",
+    "adservice",
+    "doubleclick",
+    "googlesyndication",
+    "googleadservices",
+    "popads",
+    "propellerads",
+    "onclickads",
+    "adsterra",
+    "highperformanceformat",
+    "media.net",
+    "taboola",
+    "outbrain",
+    "adnxs",
+    "betweendigital",
+    "mgid.com",
+    "revcontent",
+    "zergnet",
+    "pushnami"
+)
+
+private fun isAd(host: String): Boolean =
+    host.isNotEmpty() && AD_HOSTS.any { host.contains(it, ignoreCase = true) }
+
+private fun empty(): WebResourceResponse =
+    WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
