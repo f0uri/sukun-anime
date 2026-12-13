@@ -68,9 +68,11 @@ interface StreamSource {
 
     fun searchUrl(query: String): String
 
-    fun isStreamFrame(url: String): Boolean
+    /** True when this address is a frame this source wants to resolve itself. */
+    fun isStreamFrame(url: String): Boolean = false
 
-    suspend fun resolve(embedUrl: String): String?
+    /** The playable address behind an embed page, for the sources that resolve one. */
+    suspend fun resolve(embedUrl: String): String? = null
 }
 
 object Sources {
@@ -105,7 +107,9 @@ object Sources {
         // its player mounts only behind a click and then opens an embed we cannot play, so a
         // list from there led every tap into a no-player page. With the list and the stream
         // coming from the same sources, that mismatch cannot happen at all.
-        listOf(SnoanimeSource, Anime4upSource, ShahiidSource)
+        // Lists: witanime first, because its episode lists are the best we have and his
+        // decision was to keep them. It never plays anything.
+        listOf(WitanimeSource, SnoanimeSource, Anime4upSource, ShahiidSource)
 
     private var films: StreamSource? = null
 
@@ -118,6 +122,14 @@ object Sources {
     val all: List<StreamSource> get() = anime + listOfNotNull(films)
 
     val animeSources: List<StreamSource> get() = anime
+
+    /**
+     * Who may play, in the measured order. witanime is deliberately absent: its watch page
+     * mounts a player only behind a click and then opens an embed we cannot play, so asking it
+     * for a stream is what put every tap on «الصفحة لا تعرض مشغّلًا لهذه الحلقة».
+     */
+    val streamSources: List<StreamSource>
+        get() = anime.filter { it.id != WitanimeSource.id }
 
     /** The films and series section: everything that is not the anime chain. */
     val filmSources: List<StreamSource> get() = listOfNotNull(films)

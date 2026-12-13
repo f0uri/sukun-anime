@@ -353,8 +353,16 @@ class AnimeDetailsViewModel(
                     )
                 }
             } else null
+            // The row's own source is asked only when that source is allowed to play. A
+            // witanime row is a list row: its page mounts no player, so asking it is what put
+            // every tap on «الصفحة لا تعرض مشغّلًا لهذه الحلقة».
+            val canPlay = known?.sourceId?.let { id ->
+                com.youssef.sukun.data.source.Sources.streamSources.any { it.id == id }
+            } == true
             val fromRow =
-                if (known != null && known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID) {
+                if (known != null && canPlay &&
+                    known.sourceId != com.youssef.sukun.data.net.ResolverClient.SOURCE_ID
+                ) {
                     com.youssef.sukun.data.source.Streams.playFrom(known, number)
                 } else null
             val resolved = fromResolver
