@@ -168,10 +168,10 @@ fun BrowseScreen(
                                         }
                                     }.getOrNull()
                                     if (resolved == null) {
-                                        // Last resort: the browser path, silently. Only
-                                        // if that fails too does the failure text show.
-                                        message = "جارٍ تجهيز الحلقة"
-                                        onBrowserFallback(show.second.title)
+                                        // No page is ever opened for him: the site on screen
+                                        // is the one thing he ruled out. The failure is a
+                                        // line of our own text and nothing else.
+                                        message = "تعذر تشغيل هذه الحلقة"
                                     } else {
                                         Playback.play(
                                             resolved.url,
