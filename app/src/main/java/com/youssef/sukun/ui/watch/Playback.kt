@@ -5,7 +5,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -16,6 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
 object Playback {
 
     private var engine: ExoPlayer? = null
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+    @Volatile private var firstFrame = false
 
     val player: ExoPlayer?
         get() = engine
@@ -75,12 +84,15 @@ object Playback {
             }
 
             override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                surfaceWidth = width
+                surfaceHeight = height
                 // Zero here means the surface never got a size, which is a black picture
                 // even when the track decodes perfectly.
                 com.youssef.sukun.data.net.NetLog.note("player: surface " + width + "x" + height)
             }
 
             override fun onRenderedFirstFrame() {
+                firstFrame = true
                 com.youssef.sukun.data.net.NetLog.note("player: first frame rendered")
             }
         })
@@ -114,6 +126,7 @@ object Playback {
     /** Plays a file already on the device: no network, no resolution, nothing to fail. */
     fun playLocal(file: java.io.File, name: String) {
         val current = engine ?: return
+        firstFrame = false
         _failed.value = false
         _title.value = name
         _videoHeight.value = 0
@@ -122,10 +135,12 @@ object Playback {
         current.setPlaybackSpeed(_speed.value)
         current.playWhenReady = true
         _open.value = true
+        armFrameWatchdog()
     }
 
     fun play(mp4: String, name: String, quality: String = "") {
         val current = engine ?: return
+        firstFrame = false
         _failed.value = false
         // A name from the source is not a measurement, so it is not shown as one.
         _title.value = name
@@ -136,6 +151,28 @@ object Playback {
         setMaxHeight(_maxHeight.value)
         current.playWhenReady = true
         _open.value = true
+        armFrameWatchdog()
+    }
+
+    /**
+     * A black picture has three possible reasons and they are not the same bug: the surface
+     * never got a size, the track was read but no frame was presented, or no video track was
+     * read at all. After eight seconds this says which one it is, so the next report is
+     * evidence rather than another guess.
+     */
+    private fun armFrameWatchdog() {
+        scope.launch {
+            delay(8000L)
+            if (firstFrame || !_open.value) return@launch
+            val reason = when {
+                surfaceWidth <= 0 || surfaceHeight <= 0 ->
+                    "no surface size (" + surfaceWidth + "x" + surfaceHeight + ")"
+                _videoHeight.value > 0 ->
+                    "decoder read " + _videoHeight.value + "p but no frame was presented"
+                else -> "no video track was read"
+            }
+            com.youssef.sukun.data.net.NetLog.note("player: no frame after 8s - " + reason)
+        }
     }
 
     fun close() {

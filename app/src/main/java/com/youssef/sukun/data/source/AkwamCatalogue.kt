@@ -11,7 +11,13 @@ import org.json.JSONArray
  */
 object AkwamCatalogue {
 
-    data class Entry(val url: String, val title: String, val year: Int, val cover: String = "")
+    data class Entry(
+        val url: String,
+        val title: String,
+        val year: Int,
+        val cover: String = "",
+        val quality: String = ""
+    )
 
     /** Every akwam poster lives on one host, so the snapshot stores only the path. */
     const val POSTER_HOST = "https://img-akwam.dl365s.com"
@@ -65,4 +71,57 @@ object AkwamCatalogue {
             )
         }
     }
+
+    private val BOX = Regex("""<div class="entry-box.*?(?=<div class="entry-box|$)""", RegexOption.DOT_MATCHES_ALL)
+    private val BOX_LINK = Regex("""href="(https://akwam\.ss/(?:movie|series)/[^"]+)"""")
+    private val BOX_POSTER = Regex("""data-src="(https://img-akwam\.dl365s\.com[^"]+)"""")
+    private val BOX_ALT = Regex("""alt="([^"]*)"""")
+    private val BOX_QUALITY = Regex("""<span class="label quality">([^<]*)</span>""")
+    private val OG_IMAGE = Regex("""property="og:image"\s+content="([^"]*)"""")
+    private val OG_DESCRIPTION = Regex("""property="og:description"\s+content="([^"]*)"""")
+    private val H1 = Regex("""<h1[^>]*>(.*?)</h1>""", RegexOption.DOT_MATCHES_ALL)
+
+    /**
+     * One page of akwam's listings, read from the page itself. Same shape as the sitemap
+     * entries, plus the poster and the quality badge the listing shows.
+     */
+    fun parseListing(html: String): List<Entry> {
+        val entries = ArrayList<Entry>()
+        BOX.findAll(html).forEach { box ->
+            val block = box.value
+            val link = BOX_LINK.find(block)?.groupValues?.get(1) ?: return@forEach
+            val poster = BOX_POSTER.find(block)?.groupValues?.get(1).orEmpty()
+            val alt = BOX_ALT.find(block)?.groupValues?.get(1).orEmpty()
+            val title = alt.ifEmpty { link.substringAfterLast('/').replace('-', ' ') }.trim()
+            if (title.isEmpty()) return@forEach
+            entries.add(
+                Entry(
+                    url = link,
+                    title = title,
+                    year = 0,
+                    cover = if (poster.isEmpty()) "" else poster,
+                    quality = BOX_QUALITY.find(block)?.groupValues?.get(1)?.trim().orEmpty()
+                )
+            )
+        }
+        return entries.distinctBy { it.url }
+    }
+
+    /** A film's own page: the poster, the title, the synopsis and the quality badge. */
+    data class Details(val title: String, val cover: String, val synopsis: String, val quality: String)
+
+    fun parseDetails(html: String): Details = Details(
+        title = H1.find(html)?.groupValues?.get(1)?.let { strip(it) }.orEmpty(),
+        cover = OG_IMAGE.find(html)?.groupValues?.get(1).orEmpty(),
+        synopsis = OG_DESCRIPTION.find(html)?.groupValues?.get(1)?.let { strip(it) }.orEmpty(),
+        quality = ""
+    )
+
+    private fun strip(raw: String): String = raw
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .trim()
 }
