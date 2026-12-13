@@ -47,6 +47,13 @@ interface StreamSource {
      */
     val lastDecline: String? get() = null
 
+    /**
+     * False when this source knows it cannot answer right now, so the chain can leave it out
+     * instead of spending its time to find that out. A tap must not pay for a source that is
+     * already known to be shut.
+     */
+    fun canServe(): Boolean = true
+
     suspend fun catalogue(): List<SourceShow>
 
     /**
