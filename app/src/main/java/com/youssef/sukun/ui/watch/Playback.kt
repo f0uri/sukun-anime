@@ -37,8 +37,11 @@ object Playback {
     private val _speed = MutableStateFlow(1f)
     val speed: StateFlow<Float> = _speed
     /** 0 means the best the source offers; anything else caps the video height. */
-    private val _maxHeight = MutableStateFlow(0)
+    private val _maxHeight = MutableStateFlow(1080)
     val maxHeight: StateFlow<Int> = _maxHeight
+    /** The height the player actually decodes. The only quality worth showing. */
+    private val _videoHeight = MutableStateFlow(0)
+    val videoHeight: StateFlow<Int> = _videoHeight
 
     fun prepare(context: Context) {
         if (engine != null) return
@@ -62,15 +65,33 @@ object Playback {
             override fun onPlayerError(error: PlaybackException) {
                 _failed.value = true
             }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                _videoHeight.value = videoSize.height
+            }
         })
         engine = created
     }
 
     /** Hands a resolved MP4 to the player. No header is needed on the file itself. */
+    /**
+     * The first look takes the top quality on Wi-Fi and 720p on mobile data. The switch in
+     * the player raises it at once; this is a ceiling on what is fetched, not a guess.
+     */
+    fun applyNetworkDefault(context: Context) {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val network = manager?.activeNetwork
+        val caps = network?.let { manager.getNetworkCapabilities(it) }
+        val onWifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        setMaxHeight(if (onWifi) 1080 else 720)
+    }
+
     fun play(mp4: String, name: String, quality: String = "") {
         val current = engine ?: return
         _failed.value = false
-        _title.value = if (quality.isEmpty()) name else "$name · $quality"
+        // A name from the source is not a measurement, so it is not shown as one.
+        _title.value = name
+        _videoHeight.value = 0
         current.setMediaItem(MediaItem.fromUri(mp4))
         current.prepare()
         current.setPlaybackSpeed(_speed.value)

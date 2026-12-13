@@ -65,6 +65,7 @@ fun PlayerScreen(onClose: () -> Unit) {
     val title by Playback.title.collectAsState()
     val speed by Playback.speed.collectAsState()
     val maxHeight by Playback.maxHeight.collectAsState()
+    val videoHeight by Playback.videoHeight.collectAsState()
     var qualityOpen by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var speedOpen by remember { mutableStateOf(false) }
@@ -319,7 +320,10 @@ fun PlayerScreen(onClose: () -> Unit) {
                         PlayerControl(Icons.Rounded.FastForward, "+10") { Playback.seekBy(10) }
                     }
                     Text(
-                        text = if (duration > 0) formatTime(duration) else "",
+                        text = listOfNotNull(
+                            if (duration > 0) formatTime(duration) else null,
+                            if (videoHeight > 0) "${videoHeight}p" else null
+                        ).joinToString(" · "),
                         color = Color.White.copy(alpha = 0.75f),
                         fontSize = 12.sp
                     )
@@ -354,11 +358,23 @@ fun PlayerScreen(onClose: () -> Unit) {
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { qualityOpen = !qualityOpen }
+                            ) {
+                                // On mobile data the first tap takes the top straight away.
+                                if (videoHeight > 0 && videoHeight < maxHeight) {
+                                    Playback.setMaxHeight(0)
+                                } else {
+                                    qualityOpen = !qualityOpen
+                                }
+                                controls = true
+                            }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = if (maxHeight == 0) "الجودة تلقائي" else "الجودة ${maxHeight}p",
+                            text = when {
+                                maxHeight == 0 -> "أعلى جودة"
+                                videoHeight > 0 && videoHeight < maxHeight -> "أعلى جودة"
+                                else -> "الجودة ${maxHeight}p"
+                            },
                             color = Color.White,
                             fontSize = 12.sp
                         )

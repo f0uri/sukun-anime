@@ -20,6 +20,9 @@ class AnimeRadarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // A crash leaves its trace in the app's own storage instead of vanishing.
+        com.youssef.sukun.util.CrashLog.install(this)
+
         // Preload the tap click sound so the first tap already plays it
         com.youssef.sukun.util.ClickSound.init(this)
 

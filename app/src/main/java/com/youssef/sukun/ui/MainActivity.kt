@@ -199,7 +199,7 @@ fun AnimeRadarApp() {
 
     // Exactly 3 tabs (reference .bar): الأنمي / الجدول / متابعاتي
     val currentTab = when (currentRoute) {
-        "schedule" -> NaghmaTab.SCHEDULE
+        "catalog" -> NaghmaTab.FILMS
         "library" -> NaghmaTab.FOLLOWING
         else -> NaghmaTab.ANIME
     }
@@ -227,6 +227,7 @@ fun AnimeRadarApp() {
                 com.youssef.sukun.data.source.AkwamSource(appContext)
             )
             Playback.prepare(appContext)
+            Playback.applyNetworkDefault(appContext)
         }
         // Coming back to the app re-reads the catalogues, so an episode published while it
         // was in the background is there on the next look.
@@ -260,7 +261,7 @@ fun AnimeRadarApp() {
                                 } else {
                                     val route = when (tab) {
                                         NaghmaTab.ANIME -> "home"
-                                        NaghmaTab.SCHEDULE -> "schedule"
+                                        NaghmaTab.FILMS -> "catalog"
                                         NaghmaTab.FOLLOWING -> "library"
                                     }
                                     navController.navigate(route) {

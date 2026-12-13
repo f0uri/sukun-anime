@@ -312,6 +312,22 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(32.dp))
 
+        // The last crash, if there was one, so it can be sent instead of guessed at.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        NaghmaRow(
+            title = stringResource(R.string.copy_crash_report),
+            subtitle = if (com.youssef.sukun.util.CrashLog.read(context).isEmpty()) null
+            else stringResource(R.string.copy_crash_report_sub),
+            onClick = {
+                val report = com.youssef.sukun.util.CrashLog.read(context)
+                val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    android.content.ClipData.newPlainText("crash", report.ifEmpty { "no crash" })
+                )
+            },
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+
         // Version line under Settings
         Text(
             text = stringResource(R.string.version_line, currentVersion),

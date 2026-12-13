@@ -177,7 +177,7 @@ fun BrowseScreen(
                 )
             }
             LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
-                items(episodes) { episode ->
+                items(episodes, key = { it.key }) { episode ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,7 +239,7 @@ fun BrowseScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                gridItems(filtered) { entry ->
+                gridItems(filtered, key = { it.first.id + "|" + it.second.id }) { entry ->
                     Column {
                         NaghmaImageCard(
                             imageUrl = entry.second.cover,

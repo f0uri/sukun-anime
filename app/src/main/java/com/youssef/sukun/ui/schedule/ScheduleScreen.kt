@@ -83,7 +83,7 @@ fun ScheduleScreen(
             .padding(top = 30.dp)
     ) {
         ScreenHeader(
-            title = stringResource(R.string.tab_schedule),
+            title = stringResource(R.string.tab_films),
             isDarkTheme = isDarkTheme,
             onThemeToggle = onThemeToggle,
             onSettingsClick = onSettingsClick

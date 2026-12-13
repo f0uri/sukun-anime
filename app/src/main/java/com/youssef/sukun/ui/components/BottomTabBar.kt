@@ -48,7 +48,7 @@ import com.youssef.sukun.ui.theme.IosColors
 import com.youssef.sukun.ui.theme.IosFonts
 
 /** The three tabs of the app: الأنمي / الجدول / متابعاتي. */
-enum class NaghmaTab { ANIME, SCHEDULE, FOLLOWING }
+enum class NaghmaTab { ANIME, FILMS, FOLLOWING }
 
 /**
  * Floating glass pill tab bar (HTML .bar): translucent material, 3 tabs,
@@ -64,7 +64,7 @@ fun BottomTabBar(
     val haptic = LocalHapticFeedback.current
     val tabs = listOf(
         Triple(NaghmaTab.ANIME, Icons.Filled.Home, R.string.tab_anime),
-        Triple(NaghmaTab.SCHEDULE, Icons.Filled.CalendarToday, R.string.tab_schedule),
+        Triple(NaghmaTab.FILMS, Icons.Filled.Movie, R.string.tab_films),
         Triple(NaghmaTab.FOLLOWING, Icons.Filled.Notifications, R.string.tab_following)
     )
     val selectedIndex = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
