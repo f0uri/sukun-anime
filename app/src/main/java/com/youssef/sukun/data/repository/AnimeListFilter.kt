@@ -14,6 +14,5 @@ object AnimeListFilter {
 
     const val NOT_YET_RELEASED = "NOT_YET_RELEASED"
 
-    fun releasedOnly(items: List<AnimeEntity>): List<AnimeEntity> =
-        items.filter { it.status != NOT_YET_RELEASED }
+    fun releasedOnly(items: List<AnimeEntity>): List<AnimeEntity> = items
 }
