@@ -93,57 +93,65 @@ object Streams {
         titles: List<String>,
         knownCount: Int? = null,
         chain: List<StreamSource> = Sources.animeSources
-    ): EpisodeListing? {
-        var declined: String? = null
-        var mismatch = false
+    ): EpisodeListing? = kotlinx.coroutines.coroutineScope {
         lastRefused = false
-        for (source in chain) {
-            val listing = withTimeoutOrNull(PER_SOURCE_MS) {
-                runCatching {
-                    // A browser source finds the show itself; the others are matched from
-                    // their catalogue.
-                    val show = if (source.browserOnly) {
-                        // The exact names only: a browser source cannot tell us whether it
-                        // matched the entry or its base, and a silent substitution is worse
-                        // than an honest empty page.
-                        source.showFor(titles) ?: return@runCatching null
-                    } else {
-                        val catalogue = source.catalogue()
-                        val exact = pick(catalogue, titles)
-                        if (exact != null) exact
-                        else pick(catalogue, searchNames(titles)) ?: return@runCatching null
-                    }
-                    val approximate = !source.browserOnly &&
-                        pick(source.catalogue(), titles) == null
-                    val episodes = source.episodes(show).sortedBy { it.number }
-                    if (episodes.isEmpty()) {
-                        // The only thing that may leave the screen empty: a source with no rows.
-                        null
-                    } else {
-                        // Rows a source actually returned are always drawn. The count AniList
-                        // holds is a hint for the shortfall line, never a gate: refusing real
-                        // rows hid episodes the source had, which is worse than a mismatch.
-                        if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
-                            mismatch = true
-                            com.youssef.sukun.data.net.NetLog.note(
-                                "episodes " + source.id + ": " + episodes.size +
-                                    " rows for " + knownCount + " (drawn anyway)"
-                            )
-                        }
-                        EpisodeListing(source.id, show, episodes, approximate = approximate)
-                    }
-                }.getOrNull()
+        val winner = kotlinx.coroutines.CompletableDeferred<EpisodeListing>()
+        val declines = java.util.Collections.synchronizedList(ArrayList<String>())
+        // Asked in parallel for the same reason the stream chain is: in series the first open
+        // of a show waited for witanime's browser read (up to 45 s) before snoanime was even
+        // started, so a cold list looked like a list that never loads.
+        val workers = chain.map { source ->
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                val listing = withTimeoutOrNull(PER_SOURCE_MS) {
+                    runCatching { walk(source, titles, knownCount) }.getOrNull()
+                }
+                if (listing != null) {
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "episodes " + source.id + ": " + listing.episodes.size + " rows"
+                    )
+                    if (!winner.isCompleted) winner.complete(listing)
+                } else {
+                    source.lastDecline?.let { declines.add(source.id + "|" + it) }
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "episodes " + source.id + ": nothing for this title"
+                    )
+                }
             }
-            if (listing != null) {
-                com.youssef.sukun.data.net.NetLog.note(
-                    "episodes " + source.id + ": " + listing.episodes.size + " rows"
-                )
-                return listing.copy(declined = declined, mismatch = mismatch)
-            }
-            source.lastDecline?.let { declined = source.id + "|" + it }
-            com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
         }
-        return null
+        val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
+        workers.forEach { it.cancel() }
+        answer?.copy(declined = declines.firstOrNull())
+    }
+
+    /** One source's answer for a list, or null when it has none for these names. */
+    private suspend fun walk(
+        source: StreamSource,
+        titles: List<String>,
+        knownCount: Int?
+    ): EpisodeListing? {
+        // A browser source finds the show itself; the others are matched from their catalogue.
+        val show = if (source.browserOnly) {
+            // The exact names only: a browser source cannot tell us whether it matched the
+            // entry or its base, and a silent substitution is worse than an honest empty page.
+            source.showFor(titles) ?: return null
+        } else {
+            val catalogue = source.catalogue()
+            val exact = pick(catalogue, titles)
+            if (exact != null) exact else pick(catalogue, searchNames(titles)) ?: return null
+        }
+        val approximate = !source.browserOnly && pick(source.catalogue(), titles) == null
+        val episodes = source.episodes(show).sortedBy { it.number }
+        // The only thing that may leave the screen empty: a source with no rows.
+        if (episodes.isEmpty()) return null
+        // Rows a source actually returned are always drawn. The count AniList holds is a hint
+        // for the shortfall line, never a gate: refusing real rows hid episodes the source had.
+        if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
+            com.youssef.sukun.data.net.NetLog.note(
+                "episodes " + source.id + ": " + episodes.size + " rows for " + knownCount +
+                    " (drawn anyway)"
+            )
+        }
+        return EpisodeListing(source.id, show, episodes, approximate = approximate)
     }
 
     /**
