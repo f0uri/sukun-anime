@@ -377,9 +377,13 @@ class AnimeDetailsViewModel(
                     ) {
                         com.youssef.sukun.data.source.Streams.playFrom(known, number)
                     } else null
+                // The row's own title leads: it is the name the source that listed this row
+                // already agreed with, and it survives a wrong AniList entry behind the screen.
+                val names = com.youssef.sukun.data.source.Streams
+                    .namesFor(known?.show?.title, titlesFor(title))
                 val resolved = fromResolver
                     ?: fromRow
-                    ?: com.youssef.sukun.data.source.Streams.forTitle(titlesFor(title), number)
+                    ?: com.youssef.sukun.data.source.Streams.forTitle(names, number)
                 // One Diagnostics line per tap: which source listed the row, which episode key it
                 // carries, which step answered or died. It is the only way a phone can tell us.
                 val step = when {

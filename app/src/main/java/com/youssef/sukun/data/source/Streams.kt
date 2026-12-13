@@ -157,6 +157,28 @@ object Streams {
         return resolved
     }
 
+    /**
+     * The names a chain is asked with: the row's own title first, then everything we hold.
+     *
+     * The row came from a source's catalogue, so its title is the one that source already
+     * agreed with. When the AniList entry behind the screen is the wrong one - a one-episode
+     * special standing in for a 28-episode run, which is the bug class that has hit him three
+     * times - the AniList names belong to that wrong entry and no catalogue matches them,
+     * while the row's own title still matches. Sources are the ones who have to serve it, so
+     * their own name goes first.
+     */
+    internal fun namesFor(rowTitle: String?, titles: List<String>): List<String> {
+        val names = ArrayList<String>(titles.size + 1)
+        rowTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { names.add(it) }
+        for (title in titles) {
+            val clean = title.trim()
+            if (clean.isEmpty()) continue
+            if (names.any { it.equals(clean, ignoreCase = true) }) continue
+            names.add(clean)
+        }
+        return names
+    }
+
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? =
         forTitle(listOf(title), episode)
 

@@ -23,10 +23,27 @@ object Identity {
      * may match. A null or zero [expectedEpisodes] means the source did not say, so only the
      * main-run order decides.
      */
-    fun pick(candidates: List<AnimeEntity>, expectedEpisodes: Int? = null): AnimeEntity? =
+    fun pick(
+        candidates: List<AnimeEntity>,
+        expectedEpisodes: Int? = null,
+        /**
+         * The episode number that is about to be played. An entry that carries fewer episodes
+         * than this cannot be the show: there is no episode 28 of a one-episode special. That
+         * impossibility is the hard rule, and it is what stops a trailer or a special from
+         * standing in for the run the source is serving.
+         */
+        atLeastEpisodes: Int? = null
+    ): AnimeEntity? =
         candidates
             .filter { it.format.orEmpty().uppercase() !in NOT_A_SHOW }
             .filter { it.titleRomaji.isNotBlank() || !it.titleEnglish.isNullOrBlank() }
+            .filter { entry ->
+                val floor = atLeastEpisodes ?: return@filter true
+                if (floor <= 1) return@filter true
+                // An unknown count is not evidence against the entry, so it stays.
+                val count = entry.episodes ?: return@filter true
+                count <= 0 || count >= floor
+            }
             .sortedWith(
                 compareBy(
                     { distance(it, expectedEpisodes) },
