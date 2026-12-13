@@ -62,6 +62,26 @@ object NetLog {
 
     fun snapshot(): List<Entry> = synchronized(entries) { entries.toList() }
 
+    /** A line for Diagnostics that is not a request: what a browser pass saw, for instance. */
+    fun note(text: String) {
+        synchronized(entries) {
+            entries.addFirst(
+                Entry(
+                    id = nextId++,
+                    url = text,
+                    method = "NOTE",
+                    status = 0,
+                    startedAt = System.currentTimeMillis(),
+                    finishedAt = System.currentTimeMillis(),
+                    bytes = 0L,
+                    error = "",
+                    client = "app"
+                )
+            )
+            while (entries.size > LIMIT) entries.removeLast()
+        }
+    }
+
     fun asText(): String = snapshot().joinToString("\n") { entry ->
         buildString {
             append(entry.method).append(' ').append(entry.url)

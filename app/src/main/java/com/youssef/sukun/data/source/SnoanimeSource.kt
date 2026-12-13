@@ -2,6 +2,7 @@ package com.youssef.sukun.data.source
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.youssef.sukun.data.net.Fetch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -118,9 +119,6 @@ object SnoanimeSource : StreamSource {
         listAt = 0L
     }
 
-    private fun get(url: String): String? = runCatching {
-        client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-            if (!response.isSuccessful) null else response.body?.string()
-        }
-    }.getOrNull()
+    /** One request, with its status and the head of any refusal recorded in Diagnostics. */
+    private fun get(url: String): String? = Fetch.text(client, url, "snoanime")
 }
