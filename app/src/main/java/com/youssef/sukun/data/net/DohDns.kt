@@ -31,11 +31,34 @@ object DohDns : Dns {
     private val cache = ConcurrentHashMap<String, Pair<List<InetAddress>, Long>>()
 
     /**
-     * This client must not use [DohDns]: it is the one that has to reach the resolver with the
-     * system's own path, or a blocked name would recurse.
+     * The resolver's own host, resolved without asking anyone.
+     *
+     * Without this the fallback needs DNS to reach DNS: cloudflare-dns.com went through the
+     * system resolver first, so a network that blocks that name by name took the resolver down
+     * with the site it was meant to rescue. These are Cloudflare's published addresses and its
+     * certificate covers the name, so connecting to the address and sending the name works.
+     */
+    private val BOOTSTRAP = mapOf(
+        "cloudflare-dns.com" to listOf("1.1.1.1", "1.0.0.1"),
+        "dns.google" to listOf("8.8.8.8", "8.8.4.4")
+    )
+
+    private val bootstrap = Dns { hostname ->
+        val fixed = BOOTSTRAP[hostname]
+        if (fixed != null) {
+            fixed.map { InetAddress.getByName(it) }
+        } else {
+            Dns.SYSTEM.lookup(hostname)
+        }
+    }
+
+    /**
+     * This client must not use [DohDns] for anything but the resolver's own host: a blocked
+     * name would recurse, so it resolves through [bootstrap] instead.
      */
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(bootstrap)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .build()

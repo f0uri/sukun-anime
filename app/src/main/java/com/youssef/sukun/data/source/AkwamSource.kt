@@ -225,7 +225,11 @@ class AkwamSource(private val context: Context) : StreamSource {
             }
             .orEmpty()
         if (fromPage.isNotEmpty()) return@withContext AkwamEpisodeLabels.numbered(fromPage, show.title)
-        val watch = document?.select("a[href*='/watch/']")?.firstOrNull()?.absUrl("href")
+        // Anchored to the site: "a[href*='/watch/']" also matches a youtube.com/watch trailer
+        // on the same page, and taking that handed the player a YouTube page.
+        val watch = document?.select("a[href*='/watch/']")
+            ?.mapNotNull { it.absUrl("href") }
+            ?.firstOrNull { it.startsWith(BASE) }
         if (!watch.isNullOrEmpty()) {
             return@withContext listOf(SourceEpisode(number = 1, title = "مشاهدة", key = watch))
         }
