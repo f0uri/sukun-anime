@@ -109,7 +109,11 @@ object Sources {
         // coming from the same sources, that mismatch cannot happen at all.
         // Lists: witanime first, because its episode lists are the best we have and his
         // decision was to keep them. It never plays anything.
-        listOf(WitanimeSource, SnoanimeSource, Anime4upSource, ShahiidSource)
+        // blkom sits second: snoanime needs no browser and covers 18 of 20 back-catalogue
+        // episodes, blkom costs one page load and covers 20 of 20, and both of them carry
+        // Arabic hardsubs. It is ahead of anime4up, whose last-resort megamax mirror has no
+        // Arabic subtitles at all.
+        listOf(WitanimeSource, SnoanimeSource, BlkomSource, Anime4upSource, ShahiidSource)
 
     private var films: StreamSource? = null
 
@@ -141,6 +145,7 @@ object Sources {
     fun refresh() {
         Anime4upSource.invalidate()
         SnoanimeSource.invalidate()
+        BlkomSource.invalidate()
     }
 
     val default: StreamSource get() = all.first()
