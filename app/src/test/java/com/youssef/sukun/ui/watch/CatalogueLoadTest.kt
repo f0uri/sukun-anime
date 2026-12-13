@@ -18,11 +18,11 @@ import org.junit.Test
 class CatalogueLoadTest {
 
     private class FakeSource(
-        private val id: String,
-        private val answer: () -> List<SourceShow>
+        sourceId: String,
+        private val answer: suspend () -> List<SourceShow>
     ) : StreamSource {
-        override val id: String = id
-        override val label: String = id
+        override val id: String = sourceId
+        override val label: String = sourceId
         override val browserOnly: Boolean = false
         override val homeUrl: String = "https://example.test/"
         override suspend fun catalogue(): List<SourceShow> = answer()
