@@ -24,6 +24,28 @@ import java.util.concurrent.TimeUnit
  */
 object ResolverClient {
 
+    /**
+     * When the resolver last failed. While that is recent it is out of the path: his log has
+     * a 502 on almost every request, and a tap must not pay for a call that cannot answer.
+     * One success puts it back.
+     */
+    @Volatile
+    private var failedAt = 0L
+
+    private const val RETRY_MS = 15 * 60 * 1000L
+
+    /** Enabled and not recently failing. */
+    val usable: Boolean
+        get() = enabled && (failedAt == 0L || System.currentTimeMillis() - failedAt > RETRY_MS)
+
+    private fun failed() {
+        failedAt = System.currentTimeMillis()
+    }
+
+    private fun answered() {
+        failedAt = 0L
+    }
+
     private val client = OkHttpClient.Builder().dns(com.youssef.sukun.data.net.DohDns)
         .callTimeout(45, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -126,10 +148,17 @@ object ResolverClient {
         count: Int
     ): Pair<List<Pair<Int, String>>, Outcome>? = withContext(Dispatchers.IO) {
         val base = ResolverConfig.baseUrl ?: return@withContext null
-        val body = get(episodesUrl(base, anilistId, titles, count)) ?: return@withContext null
+        val body = get(episodesUrl(base, anilistId, titles, count)) ?: run {
+            failed()
+            return@withContext null
+        }
         val outcome = parseOutcome(body)
         NetLog.note("resolver episodes: " + outcome.summary())
-        if (!outcome.ok) return@withContext null
+        if (!outcome.ok) {
+            failed()
+            return@withContext null
+        }
+        answered()
         parseEpisodes(body) to outcome
     }
 
@@ -140,10 +169,17 @@ object ResolverClient {
         count: Int
     ): Triple<String, String, Boolean>? = withContext(Dispatchers.IO) {
         val base = ResolverConfig.baseUrl ?: return@withContext null
-        val body = get(streamsUrl(base, anilistId, episode, titles, count)) ?: return@withContext null
+        val body = get(streamsUrl(base, anilistId, episode, titles, count)) ?: run {
+            failed()
+            return@withContext null
+        }
         val outcome = parseOutcome(body)
         NetLog.note("resolver streams: " + outcome.summary())
-        if (!outcome.ok) return@withContext null
+        if (!outcome.ok) {
+            failed()
+            return@withContext null
+        }
+        answered()
         parseStream(body)
     }
 

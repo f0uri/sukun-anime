@@ -62,7 +62,12 @@ object Streams {
          * True when the rows a source returned do not match the count AniList holds. The rows
          * are still drawn; the screen says the counts disagree in one line.
          */
-        val mismatch: Boolean = false
+        val mismatch: Boolean = false,
+        /**
+         * True when the show itself is not carried and these rows are the base series' run.
+         * The screen says so in one line: an honest near miss, never a silent substitution.
+         */
+        val approximate: Boolean = false
     ) {
         val showTitle: String get() = show.title
     }
@@ -98,10 +103,18 @@ object Streams {
                     // A browser source finds the show itself; the others are matched from
                     // their catalogue.
                     val show = if (source.browserOnly) {
+                        // The exact names only: a browser source cannot tell us whether it
+                        // matched the entry or its base, and a silent substitution is worse
+                        // than an honest empty page.
                         source.showFor(titles) ?: return@runCatching null
                     } else {
-                        pick(source.catalogue(), titles) ?: return@runCatching null
+                        val catalogue = source.catalogue()
+                        val exact = pick(catalogue, titles)
+                        if (exact != null) exact
+                        else pick(catalogue, searchNames(titles)) ?: return@runCatching null
                     }
+                    val approximate = !source.browserOnly &&
+                        pick(source.catalogue(), titles) == null
                     val episodes = source.episodes(show).sortedBy { it.number }
                     if (episodes.isEmpty()) {
                         // The only thing that may leave the screen empty: a source with no rows.
@@ -117,7 +130,7 @@ object Streams {
                                     " rows for " + knownCount + " (drawn anyway)"
                             )
                         }
-                        EpisodeListing(source.id, show, episodes)
+                        EpisodeListing(source.id, show, episodes, approximate = approximate)
                     }
                 }.getOrNull()
             }
@@ -188,6 +201,60 @@ object Streams {
             names.add(clean)
         }
         return names
+    }
+
+    /**
+     * The names to search with: what we hold, plus the base of a decorated title.
+     *
+     * A special or a film is titled by its suffix - "Vivy -Fluorite Eye's Song- : PILOT
+     * MOVIE", "Yuri!!! on Ice the Movie: Ice Adolescence" - and no source carries those
+     * entries. The base show usually is carried, so its name is searched too, and the screen
+     * says when the rows came from the base rather than from the entry itself.
+     */
+    internal fun searchNames(titles: List<String>): List<String> {
+        val out = ArrayList<String>(titles.size * 2)
+        for (title in titles) {
+            val clean = title.trim()
+            if (clean.isEmpty()) continue
+            if (out.none { it.equals(clean, ignoreCase = true) }) out.add(clean)
+        }
+        for (title in titles) {
+            val base = baseOf(title)
+            if (base.isNotEmpty() && out.none { it.equals(base, ignoreCase = true) }) out.add(base)
+        }
+        return out
+    }
+
+    /**
+     * The show behind a decorated title: before the colon, and without a trailing format word.
+     *
+     * Both cuts are tried and the longest usable one wins, because a colon is part of some real
+     * names ("Vivy: Fluorite Eye's Song") and a decoration on others ("... : PILOT MOVIE").
+     */
+    internal fun baseOf(title: String): String {
+        val formatTail = Regex(
+            """\s*(the\s+movie|movie|film|pilot\s+movie|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
+            RegexOption.IGNORE_CASE
+        )
+        fun strip(text: String): String {
+            var current = text.trim()
+            var changed = true
+            while (changed) {
+                val next = formatTail.replace(current, "").trim()
+                changed = next != current
+                current = next
+            }
+            return current.replace(Regex("""\s*[\(\[].*?[\)\]]"""), " ")
+                .replace(Regex("""\s+"""), " ").trim()
+                .trimEnd(':', '-', '–', '—', ' ')
+        }
+        val candidates = listOf(strip(title), strip(title.substringBefore(':')))
+            .filter { it.isNotEmpty() && !it.equals(title.trim(), ignoreCase = true) }
+            .filter { candidate ->
+                val words = candidate.split(' ').filter { it.isNotEmpty() }
+                words.size >= 2 || candidate.length >= 6
+            }
+        return candidates.maxByOrNull { it.length }.orEmpty()
     }
 
     /** Whether a row's title shares a name with the show being played. */
