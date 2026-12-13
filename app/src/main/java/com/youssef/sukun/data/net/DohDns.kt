@@ -43,12 +43,11 @@ object DohDns : Dns {
         "dns.google" to listOf("8.8.8.8", "8.8.4.4")
     )
 
-    private val bootstrap = Dns { hostname ->
-        val fixed = BOOTSTRAP[hostname]
-        if (fixed != null) {
-            fixed.map { InetAddress.getByName(it) }
-        } else {
-            Dns.SYSTEM.lookup(hostname)
+    private val bootstrap = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val fixed = BOOTSTRAP[hostname]
+            if (fixed != null) return fixed.map { InetAddress.getByName(it) }
+            return Dns.SYSTEM.lookup(hostname)
         }
     }
 
