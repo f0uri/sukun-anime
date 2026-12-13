@@ -20,6 +20,41 @@ object Streams {
 
     private const val PER_SOURCE_MS = 15000L
 
+    /** The episode rows a title has, from the first source in this chain that has them. */
+    data class EpisodeListing(
+        val sourceId: String,
+        val showTitle: String,
+        val episodes: List<SourceEpisode>
+    )
+
+    /**
+     * The list the details screen shows, taken from the same walk that plays an episode:
+     * the first source that knows the title and answers with episodes. That is what makes
+     * "a row that exists is a row that plays" true, rather than a promise about it.
+     */
+    suspend fun episodeList(
+        title: String,
+        chain: List<StreamSource> = Sources.animeSources
+    ): EpisodeListing? {
+        for (source in chain) {
+            if (source.browserOnly) continue
+            val listing = withTimeoutOrNull(PER_SOURCE_MS) {
+                runCatching {
+                    val show = source.catalogue()
+                        .asSequence()
+                        .filter { similar(it.title, title) }
+                        .minByOrNull { it.title.length }
+                        ?: return@runCatching null
+                    val episodes = source.episodes(show).sortedBy { it.number }
+                    if (episodes.isEmpty()) null
+                    else EpisodeListing(source.id, show.title, episodes)
+                }.getOrNull()
+            }
+            if (listing != null) return listing
+        }
+        return null
+    }
+
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
         for (source in Sources.animeSources) {
             if (source.browserOnly) continue

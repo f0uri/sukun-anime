@@ -486,6 +486,11 @@ fun AnimeRadarApp() {
             AnimeDetailsSheet(
                 animeId = detailsId,
                 repository = repository,
+                onPlay = { resolved ->
+                    Playback.play(resolved.url, resolved.title, resolved.quality)
+                    selectedAnimeId = null
+                    navController.navigate("player") { launchSingleTop = true }
+                },
                 onDismiss = { selectedAnimeId = null },
                 onAnimeClick = { selectedAnimeId = it }
             )
