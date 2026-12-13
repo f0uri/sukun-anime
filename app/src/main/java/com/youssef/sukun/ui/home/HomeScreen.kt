@@ -549,10 +549,13 @@ private fun AnimeGridCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 7.dp)
         )
-        val genre = anime.genres.split(",").firstOrNull()?.trim().orEmpty()
-        val subtitle = listOf(statusLabel(anime.status), genre)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
+        // What it is, then how long it is, then where it stands. The genre is the one of
+        // the three that does not tell him which record he is looking at, so it goes.
+        val subtitle = listOf(
+            com.youssef.sukun.ui.common.FormatLabel.of(anime.format),
+            com.youssef.sukun.ui.common.FormatLabel.episodes(anime.episodes),
+            statusLabel(anime.status)
+        ).filter { it.isNotBlank() }.joinToString(" · ")
         Text(
             text = subtitle,
             color = colors.mute,
