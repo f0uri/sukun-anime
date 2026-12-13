@@ -133,6 +133,18 @@ object EpisodeListCache {
                     }
                 }.orEmpty()
                 if (rows.isEmpty()) continue
+                // The one check that makes a format bump unnecessary next time: an entry keeps
+                // the names it was searched with, so a list whose show title matches none of
+                // those names is provably another show's, and only that one is dropped.
+                val showTitle = item.optString("st")
+                if (titles.isNotEmpty() && showTitle.isNotEmpty() &&
+                    !titles.any { agrees(it, showTitle) }
+                ) {
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "lists " + key + ": dropped, it was filed under " + showTitle.take(40)
+                    )
+                    continue
+                }
                 entries[key] = Entry(
                     showKey = key,
                     sourceId = item.optString("s"),
@@ -144,6 +156,14 @@ object EpisodeListCache {
                 )
             }
         }
+    }
+
+    /** Whether a stored show title is one of the names that list was searched with. */
+    private fun agrees(title: String, showTitle: String): Boolean {
+        val one = Catalogue.normalised(title)
+        val other = Catalogue.normalised(showTitle)
+        if (one.length < 3 || other.length < 3) return true
+        return one.contains(other) || other.contains(one)
     }
 
     private fun save(context: Context) {

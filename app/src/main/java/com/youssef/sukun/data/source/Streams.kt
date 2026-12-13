@@ -24,7 +24,7 @@ object Streams {
      * page has to load before its text is read. Fifteen seconds cut every browser read off
      * before it could answer.
      */
-    private const val PER_SOURCE_MS = 45000L
+    private const val PER_SOURCE_MS = 10_000L
 
     /**
      * True when the last walk refused a list because its length could not be this entry's.
@@ -62,7 +62,12 @@ object Streams {
          * True when the rows a source returned do not match the count AniList holds. The rows
          * are still drawn; the screen says the counts disagree in one line.
          */
-        val mismatch: Boolean = false
+        val mismatch: Boolean = false,
+        /**
+         * True when the show itself is not carried and these rows are the base series' run.
+         * The screen says so in one line: an honest near miss, never a silent substitution.
+         */
+        val approximate: Boolean = false
     ) {
         val showTitle: String get() = show.title
     }
@@ -88,49 +93,70 @@ object Streams {
         titles: List<String>,
         knownCount: Int? = null,
         chain: List<StreamSource> = Sources.animeSources
-    ): EpisodeListing? {
-        var declined: String? = null
-        var mismatch = false
+    ): EpisodeListing? = kotlinx.coroutines.coroutineScope {
         lastRefused = false
-        for (source in chain) {
-            val listing = withTimeoutOrNull(PER_SOURCE_MS) {
-                runCatching {
-                    // A browser source finds the show itself; the others are matched from
-                    // their catalogue.
-                    val show = if (source.browserOnly) {
-                        source.showFor(titles) ?: return@runCatching null
-                    } else {
-                        pick(source.catalogue(), titles) ?: return@runCatching null
-                    }
-                    val episodes = source.episodes(show).sortedBy { it.number }
-                    if (episodes.isEmpty()) {
-                        // The only thing that may leave the screen empty: a source with no rows.
-                        null
-                    } else {
-                        // Rows a source actually returned are always drawn. The count AniList
-                        // holds is a hint for the shortfall line, never a gate: refusing real
-                        // rows hid episodes the source had, which is worse than a mismatch.
-                        if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
-                            mismatch = true
-                            com.youssef.sukun.data.net.NetLog.note(
-                                "episodes " + source.id + ": " + episodes.size +
-                                    " rows for " + knownCount + " (drawn anyway)"
-                            )
-                        }
-                        EpisodeListing(source.id, show, episodes)
-                    }
-                }.getOrNull()
+        val winner = kotlinx.coroutines.CompletableDeferred<EpisodeListing>()
+        val declines = java.util.Collections.synchronizedList(ArrayList<String>())
+        // Asked in parallel for the same reason the stream chain is: in series the first open
+        // of a show waited for witanime's browser read (up to 45 s) before snoanime was even
+        // started, so a cold list looked like a list that never loads.
+        val workers = chain.map { source ->
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                val listing = withTimeoutOrNull(PER_SOURCE_MS) {
+                    runCatching { walk(source, titles, knownCount) }.getOrNull()
+                }
+                if (listing != null) {
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "episodes " + source.id + ": " + listing.episodes.size + " rows"
+                    )
+                    if (!winner.isCompleted) winner.complete(listing)
+                } else {
+                    source.lastDecline?.let { declines.add(source.id + "|" + it) }
+                    com.youssef.sukun.data.net.NetLog.note(
+                        "episodes " + source.id + ": nothing for this title"
+                    )
+                }
             }
-            if (listing != null) {
-                com.youssef.sukun.data.net.NetLog.note(
-                    "episodes " + source.id + ": " + listing.episodes.size + " rows"
-                )
-                return listing.copy(declined = declined, mismatch = mismatch)
-            }
-            source.lastDecline?.let { declined = source.id + "|" + it }
-            com.youssef.sukun.data.net.NetLog.note("episodes " + source.id + ": nothing for this title")
         }
-        return null
+        val answer = withTimeoutOrNull(PER_SOURCE_MS + 5_000L) { winner.await() }
+        workers.forEach { it.cancel() }
+        // A note that explains rows which came from the base show outranks a source's decline.
+        when {
+            answer == null -> null
+            answer.approximate -> answer.copy(declined = null)
+            else -> answer.copy(declined = declines.firstOrNull())
+        }
+    }
+
+    /** One source's answer for a list, or null when it has none for these names. */
+    private suspend fun walk(
+        source: StreamSource,
+        titles: List<String>,
+        knownCount: Int?
+    ): EpisodeListing? {
+        // A browser source finds the show itself; the others are matched from their catalogue.
+        val show = if (source.browserOnly) {
+            // The exact names only: a browser source cannot tell us whether it matched the
+            // entry or its base, and a silent substitution is worse than an honest empty page.
+            source.showFor(titles) ?: return null
+        } else {
+            val catalogue = source.catalogue()
+            val exact = pick(catalogue, titles)
+            if (exact != null) exact else pick(catalogue, searchNames(titles)) ?: return null
+        }
+        val approximate = !source.browserOnly && pick(source.catalogue(), titles) == null
+        val episodes = source.episodes(show).sortedBy { it.number }
+        // The only thing that may leave the screen empty: a source with no rows.
+        if (episodes.isEmpty()) return null
+        // Rows a source actually returned are always drawn. The count AniList holds is a hint
+        // for the shortfall line, never a gate: refusing real rows hid episodes the source had.
+        if (!com.youssef.sukun.data.model.ListFit.accepts(knownCount, episodes.size)) {
+            com.youssef.sukun.data.net.NetLog.note(
+                "episodes " + source.id + ": " + episodes.size + " rows for " + knownCount +
+                    " (drawn anyway)"
+            )
+        }
+        return EpisodeListing(source.id, show, episodes, approximate = approximate)
     }
 
     /**
@@ -188,6 +214,60 @@ object Streams {
             names.add(clean)
         }
         return names
+    }
+
+    /**
+     * The names to search with: what we hold, plus the base of a decorated title.
+     *
+     * A special or a film is titled by its suffix - "Vivy -Fluorite Eye's Song- : PILOT
+     * MOVIE", "Yuri!!! on Ice the Movie: Ice Adolescence" - and no source carries those
+     * entries. The base show usually is carried, so its name is searched too, and the screen
+     * says when the rows came from the base rather than from the entry itself.
+     */
+    internal fun searchNames(titles: List<String>): List<String> {
+        val out = ArrayList<String>(titles.size * 2)
+        for (title in titles) {
+            val clean = title.trim()
+            if (clean.isEmpty()) continue
+            if (out.none { it.equals(clean, ignoreCase = true) }) out.add(clean)
+        }
+        for (title in titles) {
+            val base = baseOf(title)
+            if (base.isNotEmpty() && out.none { it.equals(base, ignoreCase = true) }) out.add(base)
+        }
+        return out
+    }
+
+    /**
+     * The show behind a decorated title: before the colon, and without a trailing format word.
+     *
+     * Both cuts are tried and the longest usable one wins, because a colon is part of some real
+     * names ("Vivy: Fluorite Eye's Song") and a decoration on others ("... : PILOT MOVIE").
+     */
+    internal fun baseOf(title: String): String {
+        val formatTail = Regex(
+            """\s*(pilot\s+movie|the\s+movie|movie|film|pilot|special|ova|ona|gekijouban|劇場版|パイロット版|映像特典)\s*${'$'}""",
+            RegexOption.IGNORE_CASE
+        )
+        fun strip(text: String): String {
+            var current = text.trim()
+            var changed = true
+            while (changed) {
+                val next = formatTail.replace(current, "").trim()
+                changed = next != current
+                current = next
+            }
+            return current.replace(Regex("""\s*[\(\[].*?[\)\]]"""), " ")
+                .replace(Regex("""\s+"""), " ").trim()
+                .trimEnd(':', '-', '–', '—', ' ')
+        }
+        val candidates = listOf(strip(title), strip(title.substringBefore(':')))
+            .filter { it.isNotEmpty() && !it.equals(title.trim(), ignoreCase = true) }
+            .filter { candidate ->
+                val words = candidate.split(' ').filter { it.isNotEmpty() }
+                words.size >= 2 || candidate.length >= 6
+            }
+        return candidates.maxByOrNull { it.length }.orEmpty()
     }
 
     /** Whether a row's title shares a name with the show being played. */

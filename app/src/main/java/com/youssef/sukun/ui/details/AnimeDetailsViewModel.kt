@@ -224,7 +224,7 @@ class AnimeDetailsViewModel(
         viewModelScope.launch {
             // The resolver first, as an addition: a non-ok answer is a reason to fall back to
             // the device path, never a reason to show him an error.
-            if (com.youssef.sukun.data.net.ResolverClient.enabled) {
+            if (com.youssef.sukun.data.net.ResolverClient.usable) {
                 val resolved = com.youssef.sukun.data.net.ResolverClient.episodes(
                     animeId,
                     titles,
@@ -270,6 +270,12 @@ class AnimeDetailsViewModel(
             }
             val found = com.youssef.sukun.data.source.Streams.episodeList(titles, episodeCount)
             listing = found
+            if (found?.approximate == true) {
+                // The entry he opened is not carried anywhere; these rows are the base show's.
+                // Said plainly, because watching the series while believing it is the special
+                // is exactly the substitution he must never be given silently.
+                _episodeNote.value = "هذا العنوان نفسه غير متوفر في المصادر، وهذه حلقات السلسلة الأساسية"
+            }
             if (found?.mismatch == true) {
                 // The rows are drawn; the disagreement is said in one line. The count is a
                 // hint, never a gate that can empty the screen.
@@ -348,7 +354,7 @@ class AnimeDetailsViewModel(
                 val fromResolver = if (
                     known != null &&
                     known.sourceId == com.youssef.sukun.data.net.ResolverClient.SOURCE_ID &&
-                    com.youssef.sukun.data.net.ResolverClient.enabled
+                    com.youssef.sukun.data.net.ResolverClient.usable
                 ) {
                     com.youssef.sukun.data.net.ResolverClient.stream(
                         animeId,

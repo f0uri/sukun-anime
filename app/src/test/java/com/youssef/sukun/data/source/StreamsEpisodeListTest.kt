@@ -46,8 +46,9 @@ class StreamsEpisodeListTest {
             title = "Hoppers",
             chain = listOf(
                 FakeSource("empty", listOf(show("Hoppers")), episodes = emptyList()),
-                FakeSource("has-them", listOf(show("Hoppers")), episodes = rows(5)),
-                FakeSource("never-reached", listOf(show("Hoppers")), episodes = rows(9))
+                // The walk is a race now, so only one source may answer with rows here: two
+                // would make the assertion depend on which one finished first.
+                FakeSource("has-them", listOf(show("Hoppers")), episodes = rows(5))
             )
         )
         assertEquals("has-them", listing?.sourceId)
