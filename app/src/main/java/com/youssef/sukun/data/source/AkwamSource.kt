@@ -248,11 +248,14 @@ class AkwamSource(private val context: Context) : StreamSource {
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val url = item.optString("url")
             if (url.isEmpty()) return@mapNotNull null
+            // The full address is stored, because a cover may come from either host.
+            val stored = item.optString("cover")
             val poster = item.optString("p")
             SourceShow(
                 id = url,
                 title = item.optString("title"),
-                cover = if (poster.isEmpty()) "" else AkwamCatalogue.POSTER_HOST + poster,
+                cover = if (stored.isNotEmpty()) stored
+                else if (poster.isEmpty()) "" else AkwamCatalogue.POSTER_HOST + poster,
                 episodes = 1,
                 year = item.optInt("year", 0)
             )
@@ -282,10 +285,8 @@ class AkwamSource(private val context: Context) : StreamSource {
                         put("url", show.id)
                         put("title", show.title)
                         put("year", show.year)
-                        // The path only: the host is the same for every poster.
-                        if (show.cover.isNotEmpty()) {
-                            put("p", show.cover.removePrefix(AkwamCatalogue.POSTER_HOST))
-                        }
+                        // The whole address: a cover can come from TMDB or from akwam.
+                        if (show.cover.isNotEmpty()) put("cover", show.cover)
                     }
                 )
             }

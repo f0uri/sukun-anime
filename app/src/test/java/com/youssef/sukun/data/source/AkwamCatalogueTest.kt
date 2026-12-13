@@ -68,4 +68,33 @@ class AkwamCatalogueTest {
         assertEquals(2019, entries[0].year)
         assertEquals("a series", entries[1].title)
     }
+
+    @Test
+    fun aTmdbPosterWinsOverAkwamsOwnCover() {
+        val json = """[{"u":"https://akwam.ss/movie/1/a-film","t":"a film",""" +
+            """"p":"/thumb/178x260/uploads/abc.webp","m":"/xyz789.jpg"}]"""
+        val entries = AkwamCatalogue.parseSnapshot(json)
+        assertEquals(
+            "https://image.tmdb.org/t/p/w500/xyz789.jpg",
+            entries[0].cover
+        )
+    }
+
+    @Test
+    fun withoutATmdbPosterAkwamsCoverIsKept() {
+        val json = """[{"u":"https://akwam.ss/movie/1/a-film","t":"a film",""" +
+            """"p":"/thumb/178x260/uploads/abc.webp"}]"""
+        val entries = AkwamCatalogue.parseSnapshot(json)
+        assertEquals(
+            "https://img-akwam.dl365s.com/thumb/178x260/uploads/abc.webp",
+            entries[0].cover
+        )
+    }
+
+    @Test
+    fun withNeitherPosterTheCoverIsEmptyAndTheGradientShows() {
+        val json = """[{"u":"https://akwam.ss/movie/1/a-film","t":"a film"}]"""
+        val entries = AkwamCatalogue.parseSnapshot(json)
+        assertEquals("", entries[0].cover)
+    }
 }
