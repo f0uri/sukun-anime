@@ -198,7 +198,7 @@ object Anime4upSource : StreamSource {
                     continue
                 }
                 val file = Regex("""https?://[^"'\s]+\.(?:mp4|m3u8)[^"'\s]*""")
-                    .find(body)?.value?.replace("\/", "/")
+                    .find(body)?.value?.replace("\\/", "/")
                 if (!file.isNullOrBlank()) {
                     return@withContext SourceStream(
                         file,
