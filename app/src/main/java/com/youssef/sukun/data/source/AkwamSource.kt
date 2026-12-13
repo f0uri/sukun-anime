@@ -142,23 +142,16 @@ class AkwamSource(private val context: Context) : StreamSource {
                 complete = false
                 break
             }
-            Regex("<loc>([^<]+)</loc>").findAll(xml).forEach { match ->
-                val url = match.groupValues[1].trim()
-                val path = url.removePrefix(BASE)
-                val isFilm = path.startsWith("/movie/")
-                val isSeries = path.startsWith("/series/")
-                if (!isFilm && !isSeries) return@forEach
-                val slug = path.substringAfterLast('/').replace('-', ' ')
-                if (slug.isBlank()) return@forEach
+            AkwamCatalogue.parseSitemap(xml, BASE).forEach { entry ->
                 shows.add(
                     SourceShow(
-                        id = url,
-                        title = slug,
+                        id = entry.url,
+                        title = entry.title,
                         cover = "",
                         // The sitemap only lists pages that exist, so each one has a page
                         // to open. An empty episode list is reported on the detail screen.
                         episodes = 1,
-                        year = 0
+                        year = entry.year
                     )
                 )
             }
@@ -263,17 +256,13 @@ class AkwamSource(private val context: Context) : StreamSource {
     /** The catalogue shipped inside the APK, so the first run works with no network. */
     private fun snapshot(): List<SourceShow> = runCatching {
         val raw = context.assets.open(ASSET).bufferedReader().use { it.readText() }
-        val array = JSONArray(raw)
-        (0 until array.length()).mapNotNull { index ->
-            val item = array.optJSONObject(index) ?: return@mapNotNull null
-            val url = item.optString("u")
-            if (url.isEmpty()) return@mapNotNull null
+        AkwamCatalogue.parseSnapshot(raw).map { entry ->
             SourceShow(
-                id = url,
-                title = item.optString("t"),
+                id = entry.url,
+                title = entry.title,
                 cover = "",
                 episodes = 1,
-                year = item.optInt("y", 0)
+                year = entry.year
             )
         }
     }.getOrDefault(emptyList())

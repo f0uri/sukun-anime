@@ -78,45 +78,12 @@ fun BrowseScreen(
         message = null
         openShow = null
         episodes = emptyList()
-        val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
-        var failed = false
-        val wanted = if (films) Sources.filmSources else Sources.animeSources
-        // Whatever happens inside the load, the screen leaves the loading state after
-        // twenty seconds. A state that can hang forever is the bug, whatever the cause.
-        val watchdog = launch {
-            kotlinx.coroutines.delay(20000L)
-            if (loading) {
-                loading = false
-                entries = emptyList()
-                message = "تعذر التحميل"
-            }
-        }
-        try {
-            for (source in wanted) {
-                if (source.browserOnly) continue
-                // Every source call is bounded by its own client timeouts, so the
-                // loading state always resolves, whatever the site answers.
-                val shows = runCatching { source.catalogue() }.getOrNull()
-                if (shows == null) {
-                    failed = true
-                    continue
-                }
-                // A title with no released episode yet is not shown at all.
-                shows.filter { it.episodes > 0 }.forEach { loaded.add(source to it) }
-            }
-            entries = com.youssef.sukun.data.source.Catalogue.merge(loaded)
-        } catch (t: Throwable) {
-            entries = emptyList()
-            failed = true
-        } finally {
-            watchdog.cancel()
-            loading = false
-            message = when {
-                loaded.isNotEmpty() -> null
-                failed -> "تعذر التحميل"
-                else -> "لا يوجد شيء هنا"
-            }
-        }
+        // The load itself lives in CatalogueLoad, so the rule it keeps - the screen always
+        // leaves the loading state with a message - is covered by a test.
+        val outcome = CatalogueLoad.run(if (films) Sources.filmSources else Sources.animeSources)
+        entries = outcome.entries
+        loading = false
+        message = outcome.message
     }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {

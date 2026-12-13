@@ -149,4 +149,7 @@ dependencies {
 
     // Desugar
     coreLibraryDesugaring(libs.core.library.desugaring)
+
+    // Tests that must pass before a release: the filters and the films load, no network.
+    testImplementation("junit:junit:4.13.2")
 }

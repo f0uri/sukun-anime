@@ -107,7 +107,7 @@ class AnimeRepository(
      * AniList passes through here before a screen or the cache sees it.
      */
     private fun List<AnimeEntity>.releasedOnly(): List<AnimeEntity> =
-        filter { it.status != "NOT_YET_RELEASED" }
+        AnimeListFilter.releasedOnly(this)
 
     private suspend fun cacheList(result: Result<List<AnimeEntity>>): Result<List<AnimeEntity>> {
         val released = result.map { it.releasedOnly() }
