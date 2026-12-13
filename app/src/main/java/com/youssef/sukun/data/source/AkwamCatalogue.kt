@@ -13,8 +13,10 @@ object AkwamCatalogue {
 
     data class Entry(val url: String, val title: String, val year: Int, val cover: String = "")
 
-    /** Every poster lives on one host, so the snapshot stores only the path. */
+    /** Every akwam poster lives on one host, so the snapshot stores only the path. */
     const val POSTER_HOST = "https://img-akwam.dl365s.com"
+    /** TMDB posters are stored as the path TMDB itself returns, at the grid's width. */
+    const val TMDB_HOST = "https://image.tmdb.org/t/p/w500"
 
     private val LOC = Regex("<loc>([^<]+)</loc>")
 
@@ -48,11 +50,18 @@ object AkwamCatalogue {
             val title = item.optString("t").ifEmpty { url.substringAfterLast('/').replace('-', ' ') }
             if (title.isEmpty()) return@mapNotNull null
             val poster = item.optString("p")
+            val tmdb = item.optString("m")
             Entry(
                 url = url,
                 title = title,
                 year = item.optInt("y", 0),
-                cover = if (poster.isEmpty()) "" else POSTER_HOST + poster
+                // TMDB's poster wins, then akwam's own cover, then nothing and the
+                // gradient shows. A cover that already exists is never replaced by a gap.
+                cover = when {
+                    tmdb.isNotEmpty() -> TMDB_HOST + tmdb
+                    poster.isNotEmpty() -> POSTER_HOST + poster
+                    else -> ""
+                }
             )
         }
     }
