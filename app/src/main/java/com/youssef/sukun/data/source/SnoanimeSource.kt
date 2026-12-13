@@ -112,6 +112,12 @@ object SnoanimeSource : StreamSource {
         else -> BASE + path
     }
 
+    /** Drops the cached catalogue so the next read sees anything new. */
+    fun invalidate() {
+        list = null
+        listAt = 0L
+    }
+
     private fun get(url: String): String? = runCatching {
         client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
             if (!response.isSuccessful) null else response.body?.string()

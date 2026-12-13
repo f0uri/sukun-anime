@@ -161,6 +161,12 @@ object Anime4upSource : StreamSource {
         else -> BASE + "/" + path.removePrefix("./")
     }
 
+    /** Drops the cached catalogue so the next read sees anything new. */
+    fun invalidate() {
+        index = null
+        indexAt = 0L
+    }
+
     private fun get(url: String): String? = runCatching {
         client.newCall(
             Request.Builder().url(url).header("User-Agent", UA).get().build()

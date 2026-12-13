@@ -228,6 +228,18 @@ fun AnimeRadarApp() {
             )
             Playback.prepare(appContext)
         }
+        // Coming back to the app re-reads the catalogues, so an episode published while it
+        // was in the background is there on the next look.
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        androidx.compose.runtime.DisposableEffect(lifecycle) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                    com.youssef.sukun.data.source.Sources.refresh()
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = colors.bg,

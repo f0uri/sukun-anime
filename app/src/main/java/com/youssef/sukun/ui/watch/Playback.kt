@@ -34,6 +34,8 @@ object Playback {
     val buffering: StateFlow<Boolean> = _buffering
     private val _failed = MutableStateFlow(false)
     val failed: StateFlow<Boolean> = _failed
+    private val _speed = MutableStateFlow(1f)
+    val speed: StateFlow<Float> = _speed
 
     fun prepare(context: Context) {
         if (engine != null) return
@@ -68,6 +70,7 @@ object Playback {
         _title.value = if (quality.isEmpty()) name else "$name · $quality"
         current.setMediaItem(MediaItem.fromUri(mp4))
         current.prepare()
+        current.setPlaybackSpeed(_speed.value)
         current.playWhenReady = true
         _open.value = true
     }
@@ -81,6 +84,20 @@ object Playback {
         _position.value = 0L
         _duration.value = 0L
         _failed.value = false
+    }
+
+    /** The rate belongs to the player, so it survives leaving the screen and coming back. */
+    fun setSpeed(value: Float) {
+        _speed.value = value
+        engine?.setPlaybackSpeed(value)
+    }
+
+    fun seekBy(seconds: Int) {
+        val current = engine ?: return
+        val target = (current.currentPosition + seconds * 1000L)
+            .coerceIn(0L, current.duration.coerceAtLeast(0L))
+        current.seekTo(target)
+        _position.value = target
     }
 
     fun toggle() {

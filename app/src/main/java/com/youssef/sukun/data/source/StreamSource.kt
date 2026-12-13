@@ -72,6 +72,18 @@ object Sources {
 
     val animeSources: List<StreamSource> get() = anime
 
+    /** The films and series section: everything that is not the anime chain. */
+    val filmSources: List<StreamSource> get() = listOfNotNull(films)
+
+    /**
+     * Called when the app returns to the foreground. A cached catalogue must not hide an
+     * episode published while the app was in the background.
+     */
+    fun refresh() {
+        Anime4upSource.invalidate()
+        SnoanimeSource.invalidate()
+    }
+
     val default: StreamSource get() = all.first()
 
     fun byId(id: String): StreamSource = all.firstOrNull { it.id == id } ?: default

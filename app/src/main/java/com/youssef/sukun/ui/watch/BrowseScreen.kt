@@ -64,18 +64,24 @@ fun BrowseScreen(
     val colors = naghmaColors()
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf(0) }
     var entries by remember { mutableStateOf<List<Pair<StreamSource, SourceShow>>>(emptyList()) }
     var episodes by remember { mutableStateOf<List<SourceEpisode>>(emptyList()) }
     var openShow by remember { mutableStateOf<Pair<StreamSource, SourceShow>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(section) {
         loading = true
+        message = null
+        openShow = null
         val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
-        for (source in Sources.all) {
+        val wanted = if (section == 0) Sources.animeSources else Sources.filmSources
+        for (source in wanted) {
             if (source.browserOnly) continue
             runCatching { source.catalogue() }.getOrDefault(emptyList())
+                // A title with no released episode yet is not shown at all.
+                .filter { it.episodes > 0 }
                 .forEach { loaded.add(source to it) }
         }
         entries = loaded
@@ -85,6 +91,34 @@ fun BrowseScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Spacer(Modifier.statusBarsPadding())
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("أنمي", "أفلام ومسلسلات").forEachIndexed { index, label ->
+                val selected = index == section
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) colors.acc else colors.card)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { section = index }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) colors.on else colors.ink,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
