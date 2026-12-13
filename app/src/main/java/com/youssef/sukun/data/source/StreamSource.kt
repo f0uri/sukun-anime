@@ -58,7 +58,19 @@ interface StreamSource {
 object Sources {
 
     /** Order matters: the first source that answers wins, and the default is the first. */
-    val all: List<StreamSource> = listOf(Anime4upSource, SnoanimeSource, WitanimeSource)
+    private val anime: List<StreamSource> = listOf(Anime4upSource, SnoanimeSource, WitanimeSource)
+
+    private var films: StreamSource? = null
+
+    /** Registered once from the app, because its client needs a Context. */
+    fun registerFilms(source: StreamSource) {
+        films = source
+    }
+
+    /** Films and series are their own section and are not part of the anime chain. */
+    val all: List<StreamSource> get() = anime + listOfNotNull(films)
+
+    val animeSources: List<StreamSource> get() = anime
 
     val default: StreamSource get() = all.first()
 

@@ -37,7 +37,13 @@ object Playback {
 
     fun prepare(context: Context) {
         if (engine != null) return
-        val created = ExoPlayer.Builder(context.applicationContext).build()
+        // Every stream goes through the same client, so the one host that omits its
+        // intermediate certificate is validated rather than refused.
+        val http = com.youssef.sukun.data.net.AkwamHttp.dataSource(context.applicationContext)
+        val base = androidx.media3.datasource.DefaultDataSource.Factory(context.applicationContext, http)
+        val created = ExoPlayer.Builder(context.applicationContext)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(base))
+            .build()
         created.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _playing.value = isPlaying

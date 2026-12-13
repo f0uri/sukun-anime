@@ -153,7 +153,15 @@ fun BrowseScreen(onPlay: () -> Unit, onOpenBrowser: (String) -> Unit) {
                                     // The chain decides: anime4up first, snoanime as the
                                     // floor. A source that cannot answer is skipped silently.
                                     val resolved = runCatching {
-                                        Streams.forTitle(show.title, episode.number)
+                                        if (source in Sources.animeSources) {
+                                            Streams.forTitle(show.title, episode.number)
+                                        } else {
+                                            source.stream(show, episode)?.let {
+                                                com.youssef.sukun.data.source.ResolvedStream(
+                                                    it.url, it.hls, it.quality, source.id, show.title
+                                                )
+                                            }
+                                        }
                                     }.getOrNull()
                                     if (resolved == null) {
                                         failed = true

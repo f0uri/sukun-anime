@@ -220,7 +220,12 @@ fun AnimeRadarApp() {
     NaghmaTheme(darkTheme = isDarkTheme) {
         val colors = naghmaColors()
         val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-        androidx.compose.runtime.LaunchedEffect(Unit) { Playback.prepare(appContext) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            com.youssef.sukun.data.source.Sources.registerFilms(
+                com.youssef.sukun.data.source.AkwamSource(appContext)
+            )
+            Playback.prepare(appContext)
+        }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = colors.bg,

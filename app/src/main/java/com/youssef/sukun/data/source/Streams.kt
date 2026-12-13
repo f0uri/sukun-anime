@@ -21,7 +21,7 @@ object Streams {
     private const val PER_SOURCE_MS = 9000L
 
     suspend fun forTitle(title: String, episode: Int): ResolvedStream? {
-        for (source in Sources.all) {
+        for (source in Sources.animeSources) {
             if (source.browserOnly) continue
             val resolved = withTimeoutOrNull(PER_SOURCE_MS) {
                 runCatching { attempt(source, title, episode) }.getOrNull()
