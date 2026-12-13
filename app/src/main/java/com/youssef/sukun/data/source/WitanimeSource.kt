@@ -1,6 +1,7 @@
 package com.youssef.sukun.data.source
 
 import com.youssef.sukun.data.net.BrowserFetch
+import com.youssef.sukun.data.net.Clearance
 import com.youssef.sukun.data.net.NetLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,6 +41,25 @@ object WitanimeSource : StreamSource {
 
     private val WATCH_NUMBER = Regex("""/watch/[^/]+/(\d+)""")
 
+    /** The host this build loads, so Diagnostics says which one instead of assuming. */
+    private const val HOST = "https://witanime.site"
+
+    /**
+     * Why the last read did not answer, in one word for Diagnostics and for the line the
+     * show page shows. A challenge is named as itself: it is not an empty page.
+     */
+    @Volatile
+    override var lastDecline: String? = null
+
+    private fun declineOf(answer: Clearance.Outcome?): String? = when (answer) {
+        null -> "failed"
+        is Clearance.Outcome.Loaded -> null
+        is Clearance.Outcome.Challenged -> "challenged"
+        Clearance.Outcome.Empty -> "empty"
+        Clearance.Outcome.TimedOut -> "timeout"
+        is Clearance.Outcome.Failed -> "failed"
+    }
+
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -61,10 +81,13 @@ object WitanimeSource : StreamSource {
      */
     override suspend fun showFor(titles: List<String>): SourceShow? = withContext(Dispatchers.IO) {
         val context = Sources.context ?: return@withContext null
+        NetLog.note("witanime: host " + HOST)
         for (title in titles) {
             if (title.isBlank()) continue
             val url = "https://witanime.site/?s=" + android.net.Uri.encode(title)
-            val raw = runCatching { BrowserFetch.read(context, url, SHOW_JS, 25_000L) }.getOrNull()
+            val answer = runCatching { BrowserFetch.outcome(context, url, SHOW_JS, 25_000L) }.getOrNull()
+            lastDecline = declineOf(answer)
+            val raw = (answer as? Clearance.Outcome.Loaded)?.body
             if (raw.isNullOrBlank()) continue
             val slug = raw.substringBefore('|').trim()
             if (slug.isEmpty()) continue
@@ -91,9 +114,18 @@ object WitanimeSource : StreamSource {
     override suspend fun episodes(show: SourceShow): List<SourceEpisode> = withContext(Dispatchers.IO) {
         val context = Sources.context ?: return@withContext emptyList()
         val url = if (show.id.startsWith("http")) show.id else "https://witanime.site/anime/" + show.id
-        val raw = runCatching { BrowserFetch.read(context, url, EPISODES_JS, 25_000L) }.getOrNull()
-        val rows = parseWatchLinks(raw)
-        NetLog.note("witanime: " + (if (rows.isEmpty()) "no list" else rows.size.toString() + " rows"))
+        val answer = runCatching {
+            BrowserFetch.outcome(context, url, EPISODES_JS, 25_000L)
+        }.getOrNull()
+        lastDecline = declineOf(answer)
+        val rows = parseWatchLinks((answer as? Clearance.Outcome.Loaded)?.body)
+        NetLog.note(
+            "witanime: " + when {
+                rows.isNotEmpty() -> rows.size.toString() + " rows"
+                lastDecline != null -> lastDecline!!
+                else -> "no list"
+            }
+        )
         rows
     }
 
@@ -118,9 +150,11 @@ object WitanimeSource : StreamSource {
     override suspend fun stream(show: SourceShow, episode: SourceEpisode): SourceStream? =
         withContext(Dispatchers.IO) {
             val context = Sources.context ?: return@withContext null
-            val frame = runCatching {
-                BrowserFetch.read(context, episode.key, FRAME_JS, 30_000L)
-            }.getOrNull()?.trim()
+            val answer = runCatching {
+                BrowserFetch.outcome(context, episode.key, FRAME_JS, 30_000L)
+            }.getOrNull()
+            lastDecline = declineOf(answer)
+            val frame = (answer as? Clearance.Outcome.Loaded)?.body?.trim()
             if (frame.isNullOrBlank()) {
                 NetLog.note("witanime: the episode page mounted no frame")
                 return@withContext null
@@ -145,6 +179,9 @@ object WitanimeSource : StreamSource {
             .url(embedUrl)
             .header("Referer", referer)
             .header("User-Agent", UA)
+            // The browser earned the clearance; the plain client spends it, so a solve
+            // happens once per host instead of once per request.
+            .header("Cookie", BrowserFetch.cookies(embedUrl))
             .get()
             .build()
         val body = runCatching {

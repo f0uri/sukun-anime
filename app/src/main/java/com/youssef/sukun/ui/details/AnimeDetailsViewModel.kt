@@ -61,6 +61,10 @@ class AnimeDetailsViewModel(
     val episodes: StateFlow<List<com.youssef.sukun.data.source.SourceEpisode>> = _episodes
     private val _episodesLoading = MutableStateFlow(true)
     val episodesLoading: StateFlow<Boolean> = _episodesLoading
+    /** One line above the list when a source was asked for it and did not answer. */
+    private val _episodeNote = MutableStateFlow<String?>(null)
+    val episodeNote: StateFlow<String?> = _episodeNote
+
     private val _episodeMessage = MutableStateFlow<String?>(null)
     val episodeMessage: StateFlow<String?> = _episodeMessage
     private val _playingEpisode = MutableStateFlow<Int?>(null)
@@ -74,6 +78,22 @@ class AnimeDetailsViewModel(
     val browserFallback: StateFlow<String?> = _browserFallback
     private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
+    /**
+     * What the line says. The site's name, what happened to it, and where the list he is
+     * looking at actually came from: a list that is shorter because a source was refused is
+     * not a shorter show.
+     */
+    private fun noteFor(asked: String, why: String, from: String): String {
+        val site = com.youssef.sukun.data.source.Sources.byId(asked).label
+        val what = when (why) {
+            "challenged" -> "تحقق الحماية منع قراءة القائمة"
+            "timeout" -> "لم تُجب في الوقت المتاح"
+            "empty" -> "لم تُعِد قائمة"
+            else -> "تعذر قراءتها"
+        }
+        return site + ": " + what + "، وهذه القائمة من " + from
+    }
+
     private var episodesLoaded = false
     /**
      * Every name we hold for this show. The Arabic sources list Arabic titles, AniList
@@ -200,6 +220,12 @@ class AnimeDetailsViewModel(
             }
             val found = com.youssef.sukun.data.source.Streams.episodeList(titles)
             listing = found
+            _episodeNote.value = found?.declined?.let { decline ->
+                val asked = decline.substringBefore('|')
+                val why = decline.substringAfter('|')
+                val from = com.youssef.sukun.data.source.Sources.byId(found.sourceId).label
+                noteFor(asked, why, from)
+            }
             // A list the phone read from witanime is handed to the resolver, so the next
             // device does not have to read it in a browser at all. Fire and forget.
             if (found != null && found.sourceId == "witanime" && found.episodes.isNotEmpty()) {

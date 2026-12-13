@@ -45,33 +45,109 @@ object BrowserFetch {
     /** One page at a time: a WebView per read, and never two of them at once. */
     private val gate = Mutex()
 
-    /** Loads [url], runs [script] when the page finishes, returns what the script answers. */
-    suspend fun read(
+    /** One solve per host at a time: a second read waits instead of racing the first. */
+    private val hostLocks =
+        java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private fun lockFor(host: String): Mutex = hostLocks.getOrPut(host) { Mutex() }
+
+    /**
+     * Reads one page and says which of the four things happened.
+     *
+     * A page that loads normally answers at once, as it always did. A page that answers with
+     * a challenge is given up to [Clearance.SOLVE_MS] to hand out a `cf_clearance` cookie
+     * that was not there before, and only a new cookie ends the wait. If it never arrives the
+     * answer is [Clearance.Outcome.Challenged], and the refused cookie is purged so the next
+     * attempt starts clean rather than retrying a value the site has already rejected.
+     */
+    suspend fun outcome(
         context: Context,
         url: String,
         script: String,
         timeoutMs: Long = 25_000L
-    ): String? = gate.withLock {
-        withContext(Dispatchers.Main) {
+    ): Clearance.Outcome {
+        val host = hostOf(url)
+        if (host.isEmpty()) return Clearance.Outcome.Failed("no host")
+        NetLog.note("browser: " + host)
+        return lockFor(host).withLock {
+            val before = cookies(url)
+            val answer = readPage(context, url, script, timeoutMs, before)
+            if (answer is Clearance.Outcome.Challenged) purgeClearance(url)
+            answer
+        }
+    }
+
+    private fun hostOf(url: String): String =
+        runCatching { android.net.Uri.parse(url).host.orEmpty() }.getOrDefault("")
+
+    /**
+     * A refused clearance is worse than none: it is sent, rejected, and the site keeps
+     * asking. Purging it makes the next attempt a first attempt.
+     */
+    private fun purgeClearance(url: String) {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            manager.setCookie(url, Clearance.COOKIE + "=; Max-Age=0; Path=/")
+            manager.flush()
+        }
+    }
+
+    private suspend fun readPage(
+        context: Context,
+        url: String,
+        script: String,
+        timeoutMs: Long,
+        before: String?
+    ): Clearance.Outcome = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { continuation ->
             val web = runCatching { WebView(context) }.getOrNull()
             if (web == null) {
-                continuation.resume(null)
+                continuation.resume(Clearance.Outcome.Failed("no web view"))
                 return@suspendCancellableCoroutine
             }
-            var finished = false
-            fun finish(value: String?) {
-                if (finished) return
-                finished = true
+            val handler = Handler(Looper.getMainLooper())
+            val deadline = System.currentTimeMillis() + Clearance.SOLVE_MS
+            var settled = false
+            lateinit var poll: Runnable
+            fun settle(value: Clearance.Outcome) {
+                if (settled) return
+                settled = true
+                handler.removeCallbacksAndMessages(null)
                 runCatching {
                     web.stopLoading()
                     web.destroy()
                 }
                 if (continuation.isActive) continuation.resume(value)
             }
+            fun readBody() {
+                web.evaluateJavascript(script) { raw ->
+                    val body = unquote(raw)
+                    settle(
+                        if (body.isNullOrBlank()) Clearance.Outcome.Empty
+                        else Clearance.Outcome.Loaded(body)
+                    )
+                }
+            }
+            fun probe() {
+                if (settled) return
+                web.evaluateJavascript(PROBE_JS) { raw ->
+                    if (settled) return@evaluateJavascript
+                    val challenged = raw.orEmpty().contains("true")
+                    if (!challenged) {
+                        // The page itself is here, which is the only thing that may be read.
+                        readBody()
+                    } else if (Clearance.earned(before, cookies(url))) {
+                        readBody()
+                    } else if (System.currentTimeMillis() >= deadline) {
+                        settle(Clearance.Outcome.Challenged(hostOf(url)))
+                    } else {
+                        handler.postDelayed(poll, Clearance.POLL_MS)
+                    }
+                }
+            }
+            poll = Runnable { probe() }
             web.settings.javaScriptEnabled = true
             web.settings.domStorageEnabled = true
-            // Same closed page as the watch screen: no file access, no http inside https.
             web.settings.allowFileAccess = false
             web.settings.allowContentAccess = false
             web.settings.allowFileAccessFromFileURLs = false
@@ -85,15 +161,25 @@ object BrowserFetch {
                 ): WebResourceResponse? =
                     if (isAd(request.url.host ?: "")) blocked() else null
 
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    view?.evaluateJavascript(script) { raw -> finish(unquote(raw)) }
+                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                    probe()
                 }
             }
             web.loadUrl(url)
-            Handler(Looper.getMainLooper()).postDelayed({ finish(null) }, timeoutMs)
-            continuation.invokeOnCancellation { finish(null) }
+            handler.postDelayed({ settle(Clearance.Outcome.TimedOut) }, timeoutMs)
+            continuation.invokeOnCancellation { settle(Clearance.Outcome.Failed("cancelled")) }
         }
-        }
+    }
+
+    /** Loads [url], runs [script] when the page finishes, returns what the script answers. */
+    suspend fun read(
+        context: Context,
+        url: String,
+        script: String,
+        timeoutMs: Long = 25_000L
+    ): String? = when (val answer = outcome(context, url, script, timeoutMs)) {
+        is Clearance.Outcome.Loaded -> answer.body
+        else -> null
     }
 
     /** The cookies the browser holds for [url], ready to be sent as one Cookie header. */
@@ -105,6 +191,18 @@ object BrowserFetch {
     fun keepCookie(url: String, cookie: String) {
         runCatching { CookieManager.getInstance().setCookie(url, cookie) }
     }
+
+    /**
+     * What a challenge page looks like from inside. It is a probe, not a parse: a challenged
+     * page must never be read as a list.
+     */
+    private const val PROBE_JS =
+        "(function(){try{var t=(document.title||'')+' '+(document.body?" +
+            "document.body.innerText.slice(0,300):'');" +
+            "var c=!!document.querySelector('#challenge-form,#cf-challenge-running," +
+            "#challenge-stage,.cf-browser-verification');" +
+            "return (c||/just a moment|checking your browser|verify you are human|" +
+            "attention required/i.test(t)).toString()}catch(e){return 'false'}})()"
 
     /** evaluateJavascript answers with a JSON value; a string comes back quoted. */
     private fun unquote(raw: String?): String? {

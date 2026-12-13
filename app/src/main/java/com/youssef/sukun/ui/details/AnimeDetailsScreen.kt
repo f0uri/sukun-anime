@@ -120,6 +120,7 @@ fun AnimeDetailsSheet(
     val episodes by viewModel.episodes.collectAsState()
     val episodesLoading by viewModel.episodesLoading.collectAsState()
     val episodeMessage by viewModel.episodeMessage.collectAsState()
+    val episodeNote by viewModel.episodeNote.collectAsState()
     val playingEpisode by viewModel.playingEpisode.collectAsState()
     val playRequest by viewModel.play.collectAsState()
     val playLocalRequest by viewModel.playLocal.collectAsState()
@@ -264,6 +265,7 @@ fun AnimeDetailsSheet(
                         episodes = episodes,
                         episodesLoading = episodesLoading,
                         episodeMessage = episodeMessage,
+                        episodeNote = episodeNote,
                         playingEpisode = playingEpisode,
                         downloadingEpisode = downloadingEpisode,
                         downloads = downloads,
@@ -294,6 +296,7 @@ private fun SheetContent(
     episodes: List<com.youssef.sukun.data.source.SourceEpisode>,
     episodesLoading: Boolean,
     episodeMessage: String?,
+    episodeNote: String?,
     playingEpisode: Int?,
     downloadingEpisode: Int?,
     downloads: List<com.youssef.sukun.data.download.DownloadRecord>,
@@ -525,6 +528,16 @@ private fun SheetContent(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp)
         )
+        // A source that was asked and refused is said out loud. Nine rows that look
+        // complete are worse than nine rows with a line saying why there are nine.
+        episodeNote?.let { note ->
+            Text(
+                text = note,
+                color = colors.acc,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+            )
+        }
         when {
             episodesLoading -> Text(
                 text = "جارٍ تحميل الحلقات",
