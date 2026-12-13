@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Only the two directories the app hands out are shared: the share card it renders and
+    the update APK it downloads. Nothing else in the cache is reachable through the provider.
+-->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <files-path name="updates" path="updates/" />
-    <cache-path name="cache" path="." />
+    <cache-path name="share" path="share/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

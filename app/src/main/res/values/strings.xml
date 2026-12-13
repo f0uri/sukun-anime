@@ -240,6 +240,7 @@
     <string name="update_error_check">تعذر التحقق من التحديثات. تأكد من الاتصال وحاول مرة أخرى.</string>
     <string name="update_error_permission">امنح إذن التثبيت ثم أعد الضغط على تثبيت</string>
     <string name="update_error_install">فشل تثبيت التحديث. حاول مرة أخرى.</string>
+    <string name="update_error_signature">الملف الذي تم تنزيله ليس نسخة موثوقة من التطبيق، لذلك لم يُثبَّت.</string>
     <string name="selected_cd">محدد</string>
     <string name="reminder_dialog_sub">اختر وقت إرسال الإشعارات اليومية</string>
     <string name="channel_episodes">حلقات جديدة</string>

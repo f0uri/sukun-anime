@@ -82,6 +82,14 @@ fun WatchScreen(
             settings.mediaPlaybackRequiresUserGesture = false
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.setSupportMultipleWindows(false)
+            // The page is a website, not a document store: no file or content access, no
+            // universal access from file URLs, and no http content inside an https page.
+            // Stated here so none of it depends on the target SDK's defaults.
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
     }
 
@@ -146,9 +154,10 @@ fun WatchScreen(
                             return true
                         }
                         // Anything that is not the site itself stays out: no external
-                        // browser, no popunder, no redirect chain.
+                        // browser, no popunder, no redirect chain. Matched on a label
+                        // boundary, so "notwitanime.site" is not the site.
                         val host = request.url.host ?: ""
-                        return !(host.endsWith("witanime.site") || host.endsWith("witanime.com"))
+                        return !isSiteHost(host)
                     }
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -266,6 +275,14 @@ fun WatchScreen(
             }
         }    }
 }
+
+/** The site and its own subdomains only: an exact host or a dot-suffixed one. */
+private fun isSiteHost(host: String): Boolean {
+    val name = host.lowercase()
+    return SITE_HOSTS.any { name == it || name.endsWith("." + it) }
+}
+
+private val SITE_HOSTS = listOf("witanime.site", "witanime.com")
 
 private val AD_HOSTS = listOf(
     "renamereptiliantrance.com",

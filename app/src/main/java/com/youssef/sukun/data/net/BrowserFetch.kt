@@ -51,6 +51,12 @@ object BrowserFetch {
             }
             web.settings.javaScriptEnabled = true
             web.settings.domStorageEnabled = true
+            // Same closed page as the watch screen: no file access, no http inside https.
+            web.settings.allowFileAccess = false
+            web.settings.allowContentAccess = false
+            web.settings.allowFileAccessFromFileURLs = false
+            web.settings.allowUniversalAccessFromFileURLs = false
+            web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             web.settings.userAgentString = Fetch.UA
             web.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(

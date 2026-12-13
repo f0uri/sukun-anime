@@ -17,9 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.core.content.FileProvider
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.net.Uri
 import android.os.Build
+import java.security.MessageDigest
 
 class SettingsViewModel(private val context: Context) : ViewModel() {
 
@@ -250,36 +252,15 @@ class SettingsViewModel(private val context: Context) : ViewModel() {
         viewModelScope.launch {
             _updateState.value = UpdateState.Downloading(0)
             try {
-                val apkFile = withContext(Dispatchers.IO) {
-                    val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-                    val file = File(dir, "sukun-update.apk")
-                    val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 30000; readTimeout = 120000 }
-                    if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
-                    // Live progress: copy in chunks and publish the percent
-                    // so the user watches the download move instead of
-                    // staring at a spinner on a slow connection.
-                    val totalBytes = conn.contentLengthLong
-                    var downloadedBytes = 0L
-                    var lastReported = -1
-                    conn.inputStream.use { input ->
-                        file.outputStream().use { out ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                out.write(buffer, 0, read)
-                                downloadedBytes += read
-                                val percent = if (totalBytes > 0) {
-                                    ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
-                                } else -1
-                                if (percent != lastReported) {
-                                    lastReported = percent
-                                    _updateState.value = UpdateState.Downloading(percent)
-                                }
-                            }
-                        }
-                    }
-                    file
+                val apkFile = withContext(Dispatchers.IO) { download(downloadUrl) }
+                // Nothing reaches the installer unless it is this app's own package,
+                // signed by the same certificate as the copy already on the phone.
+                // A substituted response, a redirected download or an HTML error page
+                // therefore ends here instead of on an install prompt.
+                if (!isSignedByThisApp(apkFile)) {
+                    apkFile.delete()
+                    _updateState.value = UpdateState.Error(R.string.update_error_signature)
+                    return@launch
                 }
                 _updateState.value = UpdateState.Installing
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
@@ -305,7 +286,117 @@ class SettingsViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    /**
+     * Fetches the APK to the cache, refusing anything that is not an https GitHub download.
+     * Redirects are followed because a release asset redirects to githubusercontent, and the
+     * host is re-checked after the redirect: the final URL has to be a GitHub host too.
+     */
+    private fun download(downloadUrl: String): File {
+        val url = trustedUpdateUrl(downloadUrl) ?: throw IllegalArgumentException("untrusted update url")
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val file = File(dir, "sukun-update.apk")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 30000
+            readTimeout = 120000
+        }
+        try {
+            if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
+            if (!isGitHubHost(conn.url?.host)) throw IllegalStateException("update redirected off GitHub")
+            val totalBytes = conn.contentLengthLong
+            if (totalBytes > MAX_UPDATE_BYTES) throw IllegalStateException("update too large")
+            // Live progress: copy in chunks and publish the percent
+            // so the user watches the download move instead of
+            // staring at a spinner on a slow connection.
+            var downloadedBytes = 0L
+            var lastReported = -1
+            conn.inputStream.use { input ->
+                file.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        downloadedBytes += read
+                        if (downloadedBytes > MAX_UPDATE_BYTES) throw IllegalStateException("update too large")
+                        out.write(buffer, 0, read)
+                        val percent = if (totalBytes > 0) {
+                            ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
+                        } else -1
+                        if (percent != lastReported) {
+                            lastReported = percent
+                            _updateState.value = UpdateState.Downloading(percent)
+                        }
+                    }
+                }
+            }
+            return file
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** The release is only ever read from a GitHub host, over https. */
+    private fun trustedUpdateUrl(raw: String): URL? = runCatching {
+        val url = URL(raw)
+        when {
+            !url.protocol.equals("https", ignoreCase = true) -> null
+            !isGitHubHost(url.host) -> null
+            else -> url
+        }
+    }.getOrNull()
+
+    private fun isGitHubHost(host: String?): Boolean {
+        val name = host?.lowercase() ?: return false
+        return name == "github.com" || name.endsWith(".github.com") ||
+            name == "githubusercontent.com" || name.endsWith(".githubusercontent.com")
+    }
+
+    /**
+     * True only when [apk] parses as a package, carries this app's package name and every
+     * signer digest matches the installed app's. The system installer refuses a mismatched
+     * signature on its own; this refuses it before the prompt, and it also rejects a file
+     * that is not an APK at all.
+     */
+    @Suppress("DEPRECATION")
+    private fun isSignedByThisApp(apk: File): Boolean {
+        if (!apk.isFile || apk.length() == 0L) return false
+        val manager = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val archive = runCatching { manager.getPackageArchiveInfo(apk.absolutePath, flags) }
+            .getOrNull() ?: return false
+        if (archive.packageName != context.packageName) return false
+        val incoming = signerDigests(archive) ?: return false
+        val installed = runCatching { manager.getPackageInfo(context.packageName, flags) }
+            .getOrNull() ?: return false
+        val current = signerDigests(installed) ?: return false
+        return incoming.isNotEmpty() && incoming == current
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info: android.content.pm.PackageInfo): Set<String>? {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        } ?: return null
+        if (signatures.isEmpty()) return null
+        return signatures.mapNotNull { signature ->
+            runCatching {
+                MessageDigest.getInstance("SHA-256")
+                    .digest(signature.toByteArray())
+                    .joinToString("") { b -> String.format(java.util.Locale.ROOT, "%02x", b) }
+            }.getOrNull()
+        }.toSet()
+    }
+
     companion object {
+        /** An APK is 21 MB today; anything past this is not our update. */
+        private const val MAX_UPDATE_BYTES = 200L * 1024 * 1024
+
         fun getVersionName(context: Context): String {
             return try {
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)

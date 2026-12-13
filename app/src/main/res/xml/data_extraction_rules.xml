@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Both rules below exclude a sharedpref file that does not exist, so they match nothing and
+  protect nothing. Left as they are on purpose: fixing the name would stop settings from
+  restoring on a new phone. This is a comment, not a guarantee.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="anime_radar.db" />

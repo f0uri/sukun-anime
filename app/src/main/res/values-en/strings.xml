@@ -240,6 +240,7 @@
     <string name="update_error_check">Could not check for updates. Make sure you\'re connected and try again.</string>
     <string name="update_error_permission">Grant the install permission, then tap Install again</string>
     <string name="update_error_install">Update installation failed. Try again.</string>
+    <string name="update_error_signature">The downloaded file is not signed by this app, so it was not installed.</string>
     <string name="selected_cd">Selected</string>
     <string name="reminder_dialog_sub">Choose the time for daily notification reminders</string>
     <string name="channel_episodes">New episodes</string>

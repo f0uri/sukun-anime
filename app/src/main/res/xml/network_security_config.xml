@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What the app's network trust actually is, stated instead of inherited.
+
+    - Cleartext HTTP is refused everywhere. Every host the app talks to (anilist, jikan,
+      youtube, dailymotion, the catalogue sites and their media hosts, GitHub) is https.
+    - Only the system trust store is trusted. A user-installed CA is never accepted, so a
+      proxy or a "certificate installed by an app" cannot read the traffic.
+    - No certificate pinning: the media hosts rotate certificates and CDNs too often for a
+      pinned leaf, and a bad pin would break playback rather than protect it. The dl365s
+      intermediate certificate that one media host omits is added in AkwamHttp.kt for that
+      host's chain only, not here.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
