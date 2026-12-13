@@ -156,6 +156,7 @@ object Streams {
         knownCount: Int?
     ): EpisodeListing? {
         // A browser source finds the show itself; the others are matched from their catalogue.
+        var matchedExactly = false
         val show = if (source.browserOnly) {
             // The exact names only: a browser source cannot tell us whether it matched the
             // entry or its base, and a silent substitution is worse than an honest empty page.
@@ -163,9 +164,17 @@ object Streams {
         } else {
             val catalogue = source.catalogue()
             val exact = pick(catalogue, titles)
-            if (exact != null) exact else pick(catalogue, searchNames(titles)) ?: return null
+            if (exact != null) {
+                matchedExactly = true
+                exact
+            } else {
+                pick(catalogue, searchNames(titles)) ?: return null
+            }
         }
-        val approximate = !source.browserOnly && pick(source.catalogue(), titles) == null
+        // One catalogue read per source. The index is the expensive half of an answer - anime4up's
+        // is 761 KB - and asking it a second time only to fill in a note spent the source's own
+        // time budget, which is how a correct answer was thrown away by the ceiling.
+        val approximate = !source.browserOnly && !matchedExactly
         val episodes = source.episodes(show).sortedBy { it.number }
         // The only thing that may leave the screen empty: a source with no rows.
         if (episodes.isEmpty()) return null
