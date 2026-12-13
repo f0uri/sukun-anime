@@ -53,6 +53,15 @@ class AnimeDetailsViewModel(
     private val _translationState = MutableStateFlow<TranslationState>(TranslationState.Idle)
     val translationState: StateFlow<TranslationState> = _translationState
 
+    /** The seasons and parts of the show on screen, as chips. Empty when it has no others. */
+    private val _seasons =
+        MutableStateFlow<List<com.youssef.sukun.data.model.SeasonRow.Chip>>(emptyList())
+    val seasons: StateFlow<List<com.youssef.sukun.data.model.SeasonRow.Chip>> = _seasons
+
+    /** Set when a chip is tapped: the screen opens that entry in the same place. */
+    private val _switchTo = MutableStateFlow<Int?>(null)
+    val switchTo: StateFlow<Int?> = _switchTo
+
     private val _richDetails = MutableStateFlow<com.youssef.sukun.data.api.MediaRichDetails?>(null)
     val richDetails: StateFlow<com.youssef.sukun.data.api.MediaRichDetails?> = _richDetails
 
@@ -78,6 +87,43 @@ class AnimeDetailsViewModel(
     val browserFallback: StateFlow<String?> = _browserFallback
     private val _play = MutableStateFlow<com.youssef.sukun.data.source.ResolvedStream?>(null)
     val play: StateFlow<com.youssef.sukun.data.source.ResolvedStream?> = _play
+    /**
+     * The chips for this show: the seasons and parts AniList itself relates to it, and
+     * nothing else. A row of one is not a row, so a show with no related run shows none.
+     */
+    private fun seasonsOf(
+        details: com.youssef.sukun.data.api.MediaRichDetails
+    ): List<com.youssef.sukun.data.model.SeasonRow.Chip> {
+        val now = _anime.value ?: return emptyList()
+        val current = com.youssef.sukun.data.model.SeasonRow.Entry(
+            id = now.id,
+            title = now.titleEnglish?.takeIf { it.isNotBlank() } ?: now.titleRomaji,
+            format = now.format,
+            seasonYear = now.seasonYear,
+            relationType = null
+        )
+        val related = details.relations.map {
+            com.youssef.sukun.data.model.SeasonRow.Entry(
+                id = it.id,
+                title = it.title,
+                format = it.format,
+                seasonYear = it.seasonYear,
+                relationType = it.relationType
+            )
+        }
+        val chips = com.youssef.sukun.data.model.SeasonRow.of(current, related)
+        return if (chips.size <= 1) emptyList() else chips
+    }
+
+    /** A chip was tapped: the screen opens that entry, which loads its own details and list. */
+    fun selectSeason(id: Int) {
+        if (id != animeId) _switchTo.value = id
+    }
+
+    fun clearSwitch() {
+        _switchTo.value = null
+    }
+
     /**
      * What the line says. The site's name, what happened to it, and where the list he is
      * looking at actually came from: a list that is shorter because a source was refused is
@@ -432,7 +478,10 @@ class AnimeDetailsViewModel(
         viewModelScope.launch {
             try {
                 repository.getMediaDetails(animeId)
-                    .onSuccess { _richDetails.value = it }
+                    .onSuccess {
+                        _richDetails.value = it
+                        _seasons.value = seasonsOf(it)
+                    }
             } catch (e: Exception) {
                 // Rich details (trailer / characters / similar) are optional;
                 // the sheet works without them.
