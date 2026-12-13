@@ -43,7 +43,9 @@ data class AniListMedia(
     val studios: AniListStudios? = null,
     val source: String? = null,
     val updatedAt: Long? = null,
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    /** What AniList itself says this entry is next to, and how. */
+    val relations: AniListRelationConnection? = null
 )
 
 @Serializable
@@ -228,7 +230,10 @@ data class AniListCharacterConnection(
 data class AniListRelationNode(
     val id: Int,
     val title: AniListTitle? = null,
-    val coverImage: AniListImage? = null
+    val coverImage: AniListImage? = null,
+    /** A film, a TV run, an OVA: what the related entry is. */
+    val format: String? = null,
+    val seasonYear: Int? = null
 )
 
 @Serializable

@@ -55,6 +55,12 @@ class AniListApiClient(private val client: OkHttpClient) {
                     studios { nodes { name } }
                     source
                     updatedAt
+                    relations {
+                        edges {
+                            relationType
+                            node { id title { romaji english native } format seasonYear }
+                        }
+                    }
                 }
             }
         }
@@ -124,6 +130,12 @@ class AniListApiClient(private val client: OkHttpClient) {
                     studios { nodes { name } }
                     source
                     updatedAt
+                    relations {
+                        edges {
+                            relationType
+                            node { id title { romaji english native } format seasonYear }
+                        }
+                    }
                 }
             }
         }
