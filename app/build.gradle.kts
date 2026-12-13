@@ -14,8 +14,8 @@ android {
         applicationId = "com.youssef.sukun"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 35
-        versionName = "1.12.3"
+        versionCode = 36
+        versionName = "1.12.4"
         vectorDrawables {
             useSupportLibrary = true
         }
