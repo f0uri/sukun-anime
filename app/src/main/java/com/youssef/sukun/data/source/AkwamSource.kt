@@ -35,7 +35,10 @@ class AkwamSource(private val context: Context) : StreamSource {
 
     /** A plain client with a normal user agent: no media trust store is involved here. */
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+        // A call that never returns would leave the screen waiting with no exception, so
+        // the whole call has a ceiling of its own, not just each read.
+        .callTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
@@ -157,9 +160,12 @@ class AkwamSource(private val context: Context) : StreamSource {
         Jsoup.parse(body, url)
     }.getOrNull()
 
-    /** One request, logged, so the Diagnostics list shows exactly what happened. */
+    /**
+     * One request, logged at the moment it starts and closed when it ends, so a call that
+     * stalls stays visible as pending in Diagnostics instead of vanishing.
+     */
     private fun text(url: String): String? {
-        val started = System.currentTimeMillis()
+        val id = NetLog.start(url, "GET", "akwam-plain")
         val request = Request.Builder().url(url).header("User-Agent", UA).get().build()
         var status = 0
         var bytes = 0L
@@ -171,18 +177,7 @@ class AkwamSource(private val context: Context) : StreamSource {
                 response.body?.string()?.also { bytes = it.length.toLong() }
             }
         }.onFailure { error = it.javaClass.simpleName + ": " + (it.message ?: "") }.getOrNull()
-        NetLog.record(
-            NetLog.Entry(
-                url = url,
-                method = "GET",
-                status = status,
-                elapsedMs = System.currentTimeMillis() - started,
-                bytes = bytes,
-                error = error,
-                client = "akwam-plain",
-                at = System.currentTimeMillis()
-            )
-        )
+        NetLog.finish(id, status, bytes, error)
         return body
     }
 

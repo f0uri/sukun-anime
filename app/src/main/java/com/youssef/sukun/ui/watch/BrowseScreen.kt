@@ -81,6 +81,16 @@ fun BrowseScreen(
         val loaded = ArrayList<Pair<StreamSource, SourceShow>>()
         var failed = false
         val wanted = if (films) Sources.filmSources else Sources.animeSources
+        // Whatever happens inside the load, the screen leaves the loading state after
+        // twenty seconds. A state that can hang forever is the bug, whatever the cause.
+        val watchdog = launch {
+            kotlinx.coroutines.delay(20000L)
+            if (loading) {
+                loading = false
+                entries = emptyList()
+                message = "تعذر التحميل"
+            }
+        }
         try {
             for (source in wanted) {
                 if (source.browserOnly) continue
@@ -101,6 +111,7 @@ fun BrowseScreen(
             entries = emptyList()
             failed = true
         } finally {
+            watchdog.cancel()
             loading = false
             message = when {
                 loaded.isNotEmpty() -> null
