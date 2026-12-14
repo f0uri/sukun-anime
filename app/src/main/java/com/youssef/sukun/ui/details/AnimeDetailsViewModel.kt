@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.youssef.sukun.data.db.AnimeEntity
 import com.youssef.sukun.data.repository.AnimeRepository
 import com.youssef.sukun.data.translate.SynopsisTranslator
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -19,6 +20,9 @@ sealed class TranslationState {
     /** Generic failure; the screen shows R.string.translation_failed. */
     object Error : TranslationState()
 }
+
+/** The resolver is an addition to a list, so it never gets more than this to answer. */
+private const val RESOLVER_MS = 8_000L
 
 class AnimeDetailsViewModel(
     private val repository: AnimeRepository,
@@ -222,50 +226,24 @@ class AnimeDetailsViewModel(
         }
         _episodeMessage.value = null
         viewModelScope.launch {
-            // The resolver first, as an addition: a non-ok answer is a reason to fall back to
-            // the device path, never a reason to show him an error.
-            if (com.youssef.sukun.data.net.ResolverClient.usable) {
-                val resolved = com.youssef.sukun.data.net.ResolverClient.episodes(
-                    animeId,
-                    titles,
-                    if (episodeCount > 0) episodeCount else 24
-                )
-                val rows = resolved?.first.orEmpty()
-                val heldRows = kept?.rows?.size ?: 0
-                if (rows.isNotEmpty() && rows.size >= heldRows) {
-                    val episodes = rows.map { (number, label) ->
-                        com.youssef.sukun.data.source.SourceEpisode(
-                            number = number,
-                            title = label,
-                            key = RESOLVER_KEY
-                        )
-                    }
-                    listing = com.youssef.sukun.data.source.Streams.EpisodeListing(
-                        sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
-                        show = com.youssef.sukun.data.source.SourceShow(
-                            id = animeId.toString(),
-                            title = title,
-                            cover = "",
-                            episodes = episodes.size,
-                            year = 0
-                        ),
-                        episodes = episodes
-                    )
-                    _episodes.value = episodes
-                    _episodesLoading.value = false
-                    com.youssef.sukun.data.source.EpisodeListCache.put(
-                        appContext,
-                        com.youssef.sukun.data.source.EpisodeListCache.Entry(
-                            showKey = animeId.toString(),
-                            sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
-                            showId = animeId.toString(),
-                            showTitle = title,
-                            titles = titles,
-                            rows = episodes,
-                            at = System.currentTimeMillis()
-                        )
-                    )
-                    return@launch
+            // The resolver runs BESIDE the walk, never in front of it.
+            //
+            // It used to be awaited here with the client's 45 s timeout before episodeList was
+            // even called, and when it answered it skipped the device walk entirely. That made a
+            // slow resolver every list's problem and made its answer the list. Now it gets its
+            // own 8 s cap, it starts at the same moment as the walk, and whatever has rows is
+            // drawn: the walk first, the resolver only to improve on it.
+            val resolverAnswer = async {
+                if (!com.youssef.sukun.data.net.ResolverClient.usable) {
+                    emptyList<Pair<Int, String>>()
+                } else {
+                    kotlinx.coroutines.withTimeoutOrNull(RESOLVER_MS) {
+                        com.youssef.sukun.data.net.ResolverClient.episodes(
+                            animeId,
+                            titles,
+                            if (episodeCount > 0) episodeCount else 24
+                        )?.first.orEmpty()
+                    }.orEmpty()
                 }
             }
             val found = com.youssef.sukun.data.source.Streams.episodeList(titles, episodeCount)
@@ -288,12 +266,37 @@ class AnimeDetailsViewModel(
                 val from = com.youssef.sukun.data.source.Sources.byId(found.sourceId).label
                 noteFor(asked, why, from)
             }
-            val rows = com.youssef.sukun.data.source.EpisodeRows.build(
+            var rows = com.youssef.sukun.data.source.EpisodeRows.build(
                 episodeCount,
                 found?.episodes.orEmpty()
             )
             _episodes.value = rows
             _episodesLoading.value = false
+            // The resolver's list replaces the walk's only when it has more rows, and only once
+            // the walk's rows are already on screen, so it can add but never delay.
+            val fromResolver = resolverAnswer.await()
+            if (fromResolver.size > rows.size) {
+                val episodes = fromResolver.map { (number, label) ->
+                    com.youssef.sukun.data.source.SourceEpisode(
+                        number = number,
+                        title = label,
+                        key = RESOLVER_KEY
+                    )
+                }
+                listing = com.youssef.sukun.data.source.Streams.EpisodeListing(
+                    sourceId = com.youssef.sukun.data.net.ResolverClient.SOURCE_ID,
+                    show = com.youssef.sukun.data.source.SourceShow(
+                        id = animeId.toString(),
+                        title = title,
+                        cover = "",
+                        episodes = episodes.size,
+                        year = 0
+                    ),
+                    episodes = episodes
+                )
+                rows = episodes
+                _episodes.value = rows
+            }
             // How many the entry has that no source gave us, said in one line instead of
             // drawn as rows that cannot play.
             val missing = com.youssef.sukun.data.source.EpisodeRows.shortfall(episodeCount, rows)
@@ -302,7 +305,7 @@ class AnimeDetailsViewModel(
                 missing > 0 -> "المصدر يوفّر " + rows.size + " من " + episodeCount + " حلقة"
                 else -> null
             }
-            if (found != null && rows.isNotEmpty()) {
+            if (found != null && rows.isNotEmpty() && !found.approximate) {
                 com.youssef.sukun.data.source.EpisodeListCache.put(
                     appContext,
                     com.youssef.sukun.data.source.EpisodeListCache.Entry(
