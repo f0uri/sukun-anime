@@ -43,8 +43,10 @@ class Anime3rbParseTest {
         assertEquals(2, Anime3rbSource.scoreOf(hits[0], listOf("Sousou no Frieren")))
         assertEquals(2, Anime3rbSource.scoreOf(hits[0], listOf("Frieren")))
 
-        // Reached only through the site's alternative names, so it scores lower.
-        assertEquals(1, Anime3rbSource.scoreOf(hits[1], listOf("Seihou Bukyou Outlaw Star")))
+        // Reached only through the site's alternative names: the site calls it "Sousou no
+        // Frieren", our English name shares no substring with that, and the alternative list
+        // is what carries it.
+        assertEquals(1, Anime3rbSource.scoreOf(hits[0], listOf("Frieren: Beyond Journey's End")))
     }
 
     @Test
