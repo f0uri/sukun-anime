@@ -149,6 +149,26 @@ object Streams {
         }
     }
 
+    /**
+     * The rows of a show a source has already handed us, through the same ceiling.
+     *
+     * The watch tab and the film sheet know their show exactly, so they do not search for it
+     * again; what they were missing was the chain's ceiling and its honest "nothing". A source
+     * that never answers is a null here instead of a screen that waits forever.
+     */
+    suspend fun rowsFor(source: StreamSource, show: SourceShow): EpisodeListing? {
+        val rows = withTimeoutOrNull(PER_SOURCE_MS) {
+            runCatching { source.episodes(show) }.getOrNull()
+        }.orEmpty()
+        if (rows.isEmpty()) {
+            com.youssef.sukun.data.net.NetLog.note(
+                "episodes " + source.id + ": nothing for " + show.title.take(60)
+            )
+            return null
+        }
+        return EpisodeListing(source.id, show, rows.sortedBy { it.number })
+    }
+
     /** One source's answer for a list, or null when it has none for these names. */
     private suspend fun walk(
         source: StreamSource,
