@@ -42,8 +42,12 @@ class HourlyRefreshWorker(
         val cached = EpisodeListCache.all(context).sortedBy { it.at }
         var topped = 0
         for (entry in cached.take(TOP_UP_PER_RUN)) {
-            val found = runCatching { Streams.episodeList(entry.titles) }.getOrNull() ?: continue
+            val found = runCatching { Streams.episodeList(entry.titles, entry.rows.size) }
+                .getOrNull() ?: continue
             if (found.episodes.isEmpty()) continue
+            // Never write a base-show list as if it were the entry's own: that is how a five-row
+            // approximate list replaced a correct twenty-eight-row one, once an hour.
+            if (found.approximate) continue
             EpisodeListCache.put(
                 context,
                 EpisodeListCache.Entry(

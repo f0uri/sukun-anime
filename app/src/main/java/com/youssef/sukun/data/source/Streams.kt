@@ -149,6 +149,26 @@ object Streams {
         }
     }
 
+    /**
+     * The rows of a show a source has already handed us, through the same ceiling.
+     *
+     * The watch tab and the film sheet know their show exactly, so they do not search for it
+     * again; what they were missing was the chain's ceiling and its honest "nothing". A source
+     * that never answers is a null here instead of a screen that waits forever.
+     */
+    suspend fun rowsFor(source: StreamSource, show: SourceShow): EpisodeListing? {
+        val rows = withTimeoutOrNull(PER_SOURCE_MS) {
+            runCatching { source.episodes(show) }.getOrNull()
+        }.orEmpty()
+        if (rows.isEmpty()) {
+            com.youssef.sukun.data.net.NetLog.note(
+                "episodes " + source.id + ": nothing for " + show.title.take(60)
+            )
+            return null
+        }
+        return EpisodeListing(source.id, show, rows.sortedBy { it.number })
+    }
+
     /** One source's answer for a list, or null when it has none for these names. */
     private suspend fun walk(
         source: StreamSource,
@@ -520,6 +540,14 @@ object Streams {
             if (number != null && number in 2..9) {
                 withNumber = number
                 base = base.removeSuffix(" $tail").trim()
+            } else {
+                // AniList writes the sequel as "Mushoku Tensei II" where the sources write a
+                // season word. Left alone, "ii" was a base word and the two could never match.
+                val roman = ROMAN_TAIL[tail]
+                if (roman != null) {
+                    withNumber = roman
+                    base = base.removeSuffix(" $tail").trim()
+                }
             }
         }
         return Identity(base, withNumber)
@@ -534,6 +562,16 @@ object Streams {
         "السادس" to 6, "السابع" to 7, "الثامن" to 8, "التاسع" to 9, "العاشر" to 10
     )
 
+    /**
+     * A trailing roman numeral, read as a season marker.
+     *
+     * "v" and "x" are left out on purpose: they are single letters that are also real words in
+     * a title, and a wrong season is worse than a missed one.
+     */
+    private val ROMAN_TAIL = mapOf(
+        "ii" to 2, "iii" to 3, "iv" to 4, "vi" to 6, "vii" to 7, "viii" to 8, "ix" to 9
+    )
+
     private val LATIN_ORDINALS = mapOf(
         "first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6
     )
@@ -543,7 +581,9 @@ object Streams {
             .replace("انمي", " ")
             .replace("أنمي", " ")
             .replace(Regex("""الحلقة\s*\d+"""), "")
-            .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
+            // CJK is a name, not punctuation. Erasing it turned "牧神记5" into "5", which the
+            // trailing-number rule then read as a season marker for a show called nothing.
+            .replace(Regex("""[^a-z0-9\u0600-\u06FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+"""), " ")
             .trim()
 }
 
@@ -617,7 +657,10 @@ object Catalogue {
         text = text.replace("\u0627\u0646\u0645\u064a", " ")
         text = text.replace('\u0649', '\u064a').replace('\u0629', '\u0647')
         text = SEASON.replace(text, " ")
-        text = text.replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
+        text = text.replace(
+            Regex("""[^a-z0-9\u0600-\u06FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+"""),
+            " "
+        )
         return text.replace(Regex("""\s+"""), " ").trim()
     }
 

@@ -69,6 +69,9 @@ fun BrowseScreen(
     var entries by remember { mutableStateOf<List<Pair<StreamSource, SourceShow>>>(emptyList()) }
     var episodes by remember { mutableStateOf<List<SourceEpisode>>(emptyList()) }
     var openShow by remember { mutableStateOf<Pair<StreamSource, SourceShow>?>(null) }
+    // The listing behind the rows on screen, so a tap plays the row it came from instead of
+    // searching for the show by title a second time.
+    var heldListing by remember { mutableStateOf<Streams.EpisodeListing?>(null) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
@@ -78,6 +81,7 @@ fun BrowseScreen(
         message = null
         openShow = null
         episodes = emptyList()
+        heldListing = null
         // The load itself lives in CatalogueLoad, so the rule it keeps - the screen always
         // leaves the loading state with a message - is covered by a test.
         val outcome = CatalogueLoad.run(if (films) Sources.filmSources else Sources.animeSources)
@@ -159,9 +163,13 @@ fun BrowseScreen(
                                 message = "جارٍ تجهيز الحلقة"
                                 scope.launch {
                                     val resolved = runCatching {
-                                        // Who may play, not who listed: a witanime row is
-                                        // listed here and played by the stream chain.
-                                        if (show.first in Sources.streamSources) {
+                                        // The row's own key first: it came from this source and
+                                        // carries what that source needs, so nothing has to be
+                                        // searched for again on a tap.
+                                        val held = heldListing
+                                        if (held != null && held.sourceId == show.first.id) {
+                                            Streams.playFrom(held, episode.number)
+                                        } else if (show.first in Sources.streamSources) {
                                             Streams.forTitle(show.second.title, episode.number)
                                         } else {
                                             show.first.stream(show.second, episode)?.let {
@@ -218,11 +226,15 @@ fun BrowseScreen(
                             message = null
                             openShow = entry
                             episodes = emptyList()
+                            heldListing = null
                             scope.launch {
-                                val list = runCatching { entry.first.episodes(entry.second) }
-                                    .getOrDefault(emptyList())
-                                episodes = list
-                                if (list.isEmpty()) message = "لا توجد حلقات متاحة"
+                                // Through the chain's ceiling, not straight at the source: a
+                                // read that never answers used to leave the panel waiting with
+                                // no way to end.
+                                val found = Streams.rowsFor(entry.first, entry.second)
+                                heldListing = found
+                                episodes = found?.episodes.orEmpty()
+                                if (episodes.isEmpty()) message = "لا توجد حلقات متاحة"
                             }
                         }
                     )

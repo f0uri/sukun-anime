@@ -94,10 +94,12 @@ fun FilmDetailsSheet(
         val source = akwam ?: return
         loadingEpisodes = true
         scope.launch {
-            val list = runCatching { source.episodes(show) }.getOrDefault(emptyList())
-            episodes = list
+            // The chain's ceiling applies here too: the sheet knows its show, so it does not
+            // search again, but a source that never answers must not leave it loading.
+            val found = com.youssef.sukun.data.source.Streams.rowsFor(source, show)
+            episodes = found?.episodes.orEmpty()
             loadingEpisodes = false
-            if (list.isEmpty()) message = "لا توجد حلقات متاحة"
+            if (episodes.isEmpty()) message = "لا توجد حلقات متاحة"
         }
     }
 

@@ -324,15 +324,17 @@ object Anime4upSource : StreamSource {
     }
 
     /**
-     * One read: the browser's own request first, the plain client only if the browser
-     * comes back empty.
+     * One read: the plain client first, the browser only if that comes back empty.
      *
-     * A plain client is refused on his network where the phone's browser is not, which is
-     * why the episode list never arrived. The browser's read is the real one now; the plain
-     * client stays as the last resort so a page the browser cannot render still has a
-     * chance, and Diagnostics records which of the two answered.
+     * This is a JSON endpoint, not a page: it answers a plain GET in well under a second
+     * (anime4up's index is 761 KB in 0.8 s) while a browser read pays a whole page load on top.
+     * Reading it in the browser first is what put a source's answer past the walk's ceiling and
+     * left the screen empty. The browser stays as the fallback, because his network refuses a
+     * plain client on some hosts, and Diagnostics records which of the two answered.
      */
     private suspend fun get(url: String): String? {
+        val plain = Fetch.text(client, url, "anime4up")
+        if (!plain.isNullOrBlank()) return plain
         val context = Sources.context
         // A WebView resolves names with the system resolver, so on a network that blocks this
         // host by name the browser read cannot succeed and would spend 25 seconds proving it.
@@ -355,6 +357,6 @@ object Anime4upSource : StreamSource {
             }
             com.youssef.sukun.data.net.NetLog.note("anime4up browser read: nothing")
         }
-        return Fetch.text(client, url, "anime4up")
+        return null
     }
 }

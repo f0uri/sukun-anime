@@ -27,12 +27,13 @@ class EpisodeListCacheRuleTest {
         assertTrue(EpisodeListCache.wins(held = 0, arriving = 1))
     }
 
-    private fun entry(title: String, rows: Int) = EpisodeListCache.Entry(
+    private fun entry(title: String, rows: Int, searchedWith: List<String> = listOf(title)) =
+        EpisodeListCache.Entry(
         showKey = "15417",
         sourceId = "witanime",
         showId = "sousou-no-frieren",
         showTitle = title,
-        titles = listOf(title),
+        titles = searchedWith,
         rows = (1..rows).map { SourceEpisode(it, "الحلقة " + it, "https://witanime.site/watch/x/" + it) },
         at = 0L
     )
@@ -41,12 +42,22 @@ class EpisodeListCacheRuleTest {
     fun aListThatBelongsToAnotherShowNeverWinsHoweverLongItIs() {
         // Frieren's 28 rows were stored under other shows and no correct two-row list could
         // ever displace them, because only the length was compared.
-        val wrong = entry("Sousou no Frieren", 28)
+        // The misfiling as it actually was stored: the entry was searched with this show's
+        // names and the row kept Frieren's title, so its own title agrees with none of them.
+        val wrong = entry("Sousou no Frieren", 28, searchedWith = listOf("Outlaw Star"))
         val right = entry("Outlaw Star", 2)
 
-        // The question put() asks is "may the arriving list replace the held one?", and the
-        // answer for a different show is always yes: the held one is not this show's list.
         assertTrue("the misfiled list was kept", EpisodeListCache.wins(wrong, right))
+    }
+
+    @Test
+    fun aListThatCannotBeProvenToBeAnotherShowDoesNotDisplaceTheHeldOne() {
+        // Both titles are this entry's own (an Arabic source title beside the AniList name),
+        // so neither can be shown to be another show: the shorter one waits.
+        val held = entry("هجوم العمالقة", 25, searchedWith = listOf("Attack on Titan"))
+        val arriving = entry("Attack on Titan", 5, searchedWith = listOf("Attack on Titan"))
+
+        assertTrue("a shorter list displaced the held one", !EpisodeListCache.wins(held, arriving))
     }
 
     @Test
