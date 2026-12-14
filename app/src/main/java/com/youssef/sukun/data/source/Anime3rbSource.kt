@@ -112,6 +112,14 @@ object Anime3rbSource : StreamSource {
     )
 
     /**
+     * No catalogue is listed: the API is searched per title, which is what [showFor] does.
+     *
+     * A full catalogue would mean 6,476 titles behind a challenge, and the browse screen does
+     * not need this source to fill a grid.
+     */
+    override suspend fun catalogue(): List<SourceShow> = emptyList()
+
+    /**
      * The hits a search answers with.
      *
      * `alternative_names` is read whatever shape it arrives in - a list, a comma separated
