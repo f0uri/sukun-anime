@@ -55,6 +55,19 @@ class IdentityRegressionTest {
         assertEquals(2, id.season)
     }
 
+    /**
+     * The two Arabic spellings of one word are one word.
+     *
+     * Catalogue.normalised already unified ta-marbuta and alef-maqsura; identity did not, so the
+     * two rules disagreed and a source title written "مدرسه" could not match "مدرسة". This is
+     * the one behavioural change the collapse makes, and it can only add matches.
+     */
+    @Test
+    fun theTwoArabicSpellingsOfOneWordHaveOneIdentity() {
+        assertEquals(Streams.identity("مدرسة"), Streams.identity("مدرسه"))
+        assertEquals(Streams.identity("على"), Streams.identity("علي"))
+    }
+
     /** Five: an English title still matches the shorter name a source uses. */
     @Test
     fun anEnglishTitleMatchesTheSourcesShorterName() {

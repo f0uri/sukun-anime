@@ -584,6 +584,11 @@ object Streams {
             // CJK is a name, not punctuation. Erasing it turned "牧神记5" into "5", which the
             // trailing-number rule then read as a season marker for a show called nothing.
             .replace(Regex("""[^a-z0-9\u0600-\u06FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+"""), " ")
+            // The same two letters Catalogue.normalised already unifies. Identity did not, so
+            // the two rules disagreed on Arabic spelling and a source that writes "مدرسه" could
+            // never match a title written "مدرسة". One Arabic form, in both rules, or the five
+            // rules keep drifting apart.
+            .replace('\u0649', '\u064a').replace('\u0629', '\u0647')
             .trim()
 }
 
