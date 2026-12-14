@@ -163,7 +163,13 @@ object EpisodeListCache {
         val one = Catalogue.normalised(title)
         val other = Catalogue.normalised(showTitle)
         if (one.length < 3 || other.length < 3) return true
-        return one.contains(other) || other.contains(one)
+        if (one.contains(other) || other.contains(one)) return true
+        // Two names in different scripts cannot be compared, and treating that as a misfiling
+        // dropped good lists: an Arabic source title filed against English AniList names is the
+        // ordinary case on this catalogue, and losing the entry costs a full cold walk. The
+        // misfiling this check exists for - a foreign row inside one script - is still caught.
+        val latin = Regex("[A-Za-z]")
+        return latin.containsMatchIn(one) != latin.containsMatchIn(other)
     }
 
     private fun save(context: Context) {

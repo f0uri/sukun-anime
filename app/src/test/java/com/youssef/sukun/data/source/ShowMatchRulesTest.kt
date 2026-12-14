@@ -164,18 +164,22 @@ class ShowMatchRulesTest {
     }
 
     /**
-     * "Pilot-ban" is not in the suffix list, so the HUNTER x HUNTER special he reported still
-     * resolves to nothing: the base search has no base to search. Asserted here so the gap is
-     * visible rather than assumed fixed. See docs/verification-1.22.0.md.
+     * "Pilot-ban" is a format suffix like the others.
+     *
+     * The harness recorded this gap against 1.22.0 - his 11:56pm log had HUNTER×HUNTER
+     * Pilot-ban searched by its full name only, so every source answered nothing for a show
+     * they carry under the base name. The suffix is in the list now, and this asserts the
+     * closed behaviour rather than the gap. See docs/verification-1.22.0.md.
      */
     @Test
-    fun aPilotBanSuffixHasNoBaseToSearch() {
-        assertEquals("", Streams.baseOf("HUNTER×HUNTER Pilot-ban"))
-        assertNull(
+    fun aPilotBanSuffixIsSearchedByItsBaseName() {
+        assertEquals("HUNTER×HUNTER", Streams.baseOf("HUNTER×HUNTER Pilot-ban"))
+        assertEquals(
+            "HUNTER×HUNTER",
             Streams.pick(
-                catalogueOf("HUNTER×HUNTER (2011)"),
+                catalogueOf("HUNTER×HUNTER"),
                 Streams.searchNames(listOf("HUNTER×HUNTER Pilot-ban"))
-            )
+            )?.title
         )
     }
 

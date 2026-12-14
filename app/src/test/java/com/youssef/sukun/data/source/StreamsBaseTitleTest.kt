@@ -24,6 +24,13 @@ class StreamsBaseTitleTest {
     }
 
     @Test
+    fun aPilotBanSuffixIsCutOffTheBaseName() {
+        // His 11:56pm log: "HUNTER×HUNTER Pilot-ban" was searched by its full name only, so
+        // every source answered nothing for a show they carry under its base name.
+        assertEquals("HUNTER×HUNTER", Streams.baseOf("HUNTER×HUNTER Pilot-ban"))
+    }
+
+    @Test
     fun aFilmSuffixIsCutOffTheBaseName() {
         assertEquals("Yuri!!! on Ice", Streams.baseOf("Yuri!!! on Ice the Movie: Ice Adolescence"))
         assertEquals("Vivy: Fluorite Eye's Song", Streams.baseOf("Vivy: Fluorite Eye's Song Movie"))

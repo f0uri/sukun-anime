@@ -120,7 +120,20 @@ object Sources {
         // episodes, blkom costs one page load and covers 20 of 20, and both of them carry
         // Arabic hardsubs. It is ahead of anime4up, whose last-resort megamax mirror has no
         // Arabic subtitles at all.
-        listOf(WitanimeSource, SnoanimeSource, BlkomSource, Anime4upSource, ShahiidSource)
+        // blkom and shahiid left the list chain on his 11:56pm log. blkom never clears on his
+        // network - "clearance missing (page loaded)" on every title and one outright failure -
+        // so its pass could only cost time; shahiid is 285 films and ONAs with no TV series at
+        // all, 3.3-4.1 s of every cold walk for a list it cannot hold. Both keep their code and
+        // stay resolvable by id, so a row stored under their name still plays through them.
+        listOf(WitanimeSource, SnoanimeSource, Anime4upSource)
+
+    /**
+     * Out of the chain, still answerable by name.
+     *
+     * A list stored before a source left names that source, and [byId] has to find it, or a row
+     * it listed would be played by whichever source happens to be first.
+     */
+    private val retired: List<StreamSource> = listOf(BlkomSource, ShahiidSource)
 
     private var films: StreamSource? = null
 
@@ -130,7 +143,7 @@ object Sources {
     }
 
     /** Films and series are their own section and are not part of the anime chain. */
-    val all: List<StreamSource> get() = anime + listOfNotNull(films)
+    val all: List<StreamSource> get() = anime + retired + listOfNotNull(films)
 
     val animeSources: List<StreamSource> get() = anime
 
