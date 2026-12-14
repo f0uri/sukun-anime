@@ -80,7 +80,11 @@ object BrowserFetch {
         NetLog.note("browser: " + host)
         return lockFor(host).withLock {
             val before = cookies(url)
-            val answer = readPage(context, url, script, timeoutMs, before, reloadOnChallenge)
+            // One WebView at a time, across every host. [gate] was declared and never used, so
+            // five sources asked in parallel opened five browsers at once on one phone.
+            val answer = gate.withLock {
+                readPage(context, url, script, timeoutMs, before, reloadOnChallenge)
+            }
             if (answer is Clearance.Outcome.Challenged) purgeClearance(url)
             answer
         }
@@ -117,7 +121,13 @@ object BrowserFetch {
             }
             val handler = Handler(Looper.getMainLooper())
             val started = System.currentTimeMillis()
-            val deadline = started + Clearance.SOLVE_MS
+            // The challenge deadline has to land BEFORE the timeout that settles the read, or
+            // Challenged can never be reached: SOLVE_MS is 30 s and every caller's timeout is
+            // 25 s, so a real challenge was always reported as TimedOut. That is his blkom log.
+            val deadline = started + minOf(
+                Clearance.SOLVE_MS,
+                (timeoutMs - 1_000L).coerceAtLeast(1_000L)
+            )
             var settled = false
             var reloaded = false
             var announced = false
