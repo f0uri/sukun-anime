@@ -67,13 +67,24 @@ object EpisodeListCache {
     /**
      * Whether an arriving list may replace the one held, which is not only about size.
      *
-     * A held list that belongs to a different show is not a fuller list, it is the wrong one:
-     * Frieren's 28 rows were kept for every show they were misfiled under, and no correct list
-     * of two rows could ever displace them. A different show always loses.
+     * Two different questions, kept apart on purpose:
+     *
+     *  - A held list whose own title agrees with none of the names the entry was searched with
+     *    is provably another show's. Frieren's 28 rows were kept for every show they were
+     *    misfiled under, and no correct list of two rows could displace them, so that one is
+     *    not a fuller list, it is the wrong one, and anything may replace it.
+     *  - Otherwise the held list is this show's, and only a list of the same show that is at
+     *    least as complete may replace it. When the arriving list cannot be proven to be this
+     *    show either, the list he already has stays: a stale list he can open is better than a
+     *    rebuild that hangs, and a short capture must never become the truth for a show.
      */
-    fun wins(held: Entry, arriving: Entry): Boolean =
-        !held.showTitle.equals(arriving.showTitle, ignoreCase = true) ||
-            arriving.rows.size >= held.rows.size
+    fun wins(held: Entry, arriving: Entry): Boolean {
+        val heldIsThisShow = held.titles.isEmpty() || held.titles.any { agrees(it, held.showTitle) }
+        if (!heldIsThisShow) return true
+        if (arriving.rows.size < held.rows.size) return false
+        if (held.showTitle.equals(arriving.showTitle, ignoreCase = true)) return true
+        return held.titles.any { agrees(it, arriving.showTitle) }
+    }
 
     @Synchronized
     fun put(context: Context, entry: Entry) {
