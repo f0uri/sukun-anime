@@ -125,7 +125,10 @@ object Sources {
         // so its pass could only cost time; shahiid is 285 films and ONAs with no TV series at
         // all, 3.3-4.1 s of every cold walk for a list it cannot hold. Both keep their code and
         // stay resolvable by id, so a row stored under their name still plays through them.
-        listOf(WitanimeSource, SnoanimeSource, Anime4upSource)
+        // anime3rb is last on purpose: its catalogue is challenged, so it costs a browser pass,
+        // and it is unverified from his network. A source that has to prove itself goes behind
+        // the ones that already answer, where it can only win when they have nothing.
+        listOf(WitanimeSource, SnoanimeSource, Anime4upSource, Anime3rbSource)
 
     /**
      * Out of the chain, still answerable by name.
