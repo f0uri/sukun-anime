@@ -124,11 +124,17 @@ object SnoanimeSource : StreamSource {
     }
 
     /**
-     * One read: the browser's own request first, the plain client only if the browser
-     * comes back empty. Same rule as anime4up, because the same network refuses a plain
-     * client and not a browser.
+     * One read: the plain client first, the browser only if that comes back empty.
+     *
+     * This is a JSON endpoint, not a page: it answers a plain GET in well under a second
+     * (anime4up's index is 761 KB in 0.8 s) while a browser read pays a whole page load on top.
+     * Reading it in the browser first is what put a source's answer past the walk's ceiling and
+     * left the screen empty. The browser stays as the fallback, because his network refuses a
+     * plain client on some hosts, and Diagnostics records which of the two answered.
      */
     private suspend fun get(url: String): String? {
+        val plain = Fetch.text(client, url, "snoanime")
+        if (!plain.isNullOrBlank()) return plain
         val context = Sources.context
         // A WebView resolves names with the system resolver, so on a network that blocks this
         // host by name the browser read cannot succeed and would spend 25 seconds proving it.
@@ -151,6 +157,6 @@ object SnoanimeSource : StreamSource {
             }
             com.youssef.sukun.data.net.NetLog.note("snoanime browser read: nothing")
         }
-        return Fetch.text(client, url, "snoanime")
+        return null
     }
 }
