@@ -38,10 +38,13 @@ class Anime3rbParseTest {
     @Test
     fun theSitesOwnNameScoresHigherThanAnAlternative() {
         val hits = Anime3rbSource.parseSearch(search)
-        val names = listOf("Sousou no Frieren")
 
-        assertEquals(2, Anime3rbSource.scoreOf(hits[0], names))
-        assertEquals(1, Anime3rbSource.scoreOf(hits[0], listOf("Frieren")))
+        // Our name inside the site's own name is the site's name, however short it is.
+        assertEquals(2, Anime3rbSource.scoreOf(hits[0], listOf("Sousou no Frieren")))
+        assertEquals(2, Anime3rbSource.scoreOf(hits[0], listOf("Frieren")))
+
+        // Reached only through the site's alternative names, so it scores lower.
+        assertEquals(1, Anime3rbSource.scoreOf(hits[1], listOf("Seihou Bukyou Outlaw Star")))
     }
 
     @Test
